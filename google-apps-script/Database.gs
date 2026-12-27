@@ -54,15 +54,18 @@ function initializeSettings() {
   const sheet = getSheet('PENGATURAN');
   if (sheet.getLastRow() >= 2) return;
   const defaults = [
-    ['SET001', 'JamMasuk', '07:00', 'Jam mulai masuk'],
-    ['SET002', 'BatasTerlambat', '07:15', 'Batas toleransi keterlambatan'],
-    ['SET003', 'JamPulang', '14:00', 'Jam pulang'],
-    ['SET004', 'ZonaWaktu', 'Asia/Makassar', 'Zona waktu sekolah'],
-    ['SET005', 'MasaBerlakuQR', '60', 'Masa berlaku token QR (detik)'],
-    ['SET006', 'ValidasiGPS', 'TRUE', 'Aktifkan validasi radius GPS'],
-    ['SET007', 'RadiusSekolah', '150', 'Radius area sekolah (meter)'],
-    ['SET008', 'SchoolLat', '-5.147665', 'Latitude sekolah'],
-    ['SET009', 'SchoolLng', '119.432732', 'Longitude sekolah'],
+    ['SET001', 'JamMasuk', '07:00', 'Jam mulai absensi datang'],
+    ['SET002', 'JamMasukSelesai', '09:00', 'Batas akhir absensi datang'],
+    ['SET003', 'BatasTerlambat', '09:00', 'Batas toleransi keterlambatan'],
+    ['SET004', 'JamPulang', '12:00', 'Jam mulai absensi pulang'],
+    ['SET005', 'JamPulangSelesai', '16:00', 'Batas akhir absensi pulang'],
+    ['SET006', 'HariAktif', 'SEMUA', 'Hari aktif absensi (SEMUA = setiap hari)'],
+    ['SET007', 'ZonaWaktu', 'Asia/Makassar', 'Zona waktu sekolah (WITA)'],
+    ['SET008', 'MasaBerlakuQR', '60', 'Masa berlaku token QR (detik)'],
+    ['SET009', 'ValidasiGPS', 'TRUE', 'Aktifkan validasi radius GPS'],
+    ['SET010', 'RadiusSekolah', '150', 'Radius area sekolah (meter)'],
+    ['SET011', 'SchoolLat', '-5.147665', 'Latitude sekolah'],
+    ['SET012', 'SchoolLng', '119.432732', 'Longitude sekolah'],
   ];
   sheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
 }

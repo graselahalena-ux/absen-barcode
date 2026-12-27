@@ -210,6 +210,16 @@ export function GuruScanView({ db, session, clockStr, onScanSubmit }: Props) {
         </div>
       </div>
 
+      {/* Jadwal Aktif Absensi */}
+      <div className="px-4 py-2.5 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold">
+          Jadwal: {db.pengaturan.hariKerja.length === 7 ? 'Aktif Setiap Hari (Sen–Min)' : 'Sesuai Hari Kerja Sekolah'}
+        </span>
+        <span className="font-mono tabular-nums font-medium">
+          Datang {db.pengaturan.jamMasuk}–{db.pengaturan.jamMasukSelesai || '09:00'} · Pulang {db.pengaturan.jamPulang}–{db.pengaturan.jamPulangSelesai || '16:00'} {getTzShortLabel(tz)}
+        </span>
+      </div>
+
       {/* Action Mode Switcher */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">

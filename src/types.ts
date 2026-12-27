@@ -76,8 +76,10 @@ export interface PengaturanConfig {
   namaSekolah: string;
   alamatSekolah: string;
   jamMasuk: string; // HH:mm
+  jamMasukSelesai?: string; // HH:mm
   batasTerlambat: string; // HH:mm
   jamPulang: string; // HH:mm
+  jamPulangSelesai?: string; // HH:mm
   zonaWaktu: string; // 'Asia/Makassar'
   masaBerlakuQR: number; // seconds
   validasiGPS: boolean;

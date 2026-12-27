@@ -116,14 +116,23 @@ export function PengaturanView({
         </div>
 
         <div className="pt-5 border-t border-slate-100">
-          <h2 className="text-sm font-bold text-slate-900 mb-3">Jam Kerja & Zona Waktu</h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <h2 className="text-sm font-bold text-slate-900 mb-3">Jadwal Absensi & Zona Waktu</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Jam Masuk</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Datang Mulai</label>
               <input
                 type="time"
                 value={form.jamMasuk}
                 onChange={(e) => setForm({ ...form, jamMasuk: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Datang Selesai</label>
+              <input
+                type="time"
+                value={form.jamMasukSelesai || '09:00'}
+                onChange={(e) => setForm({ ...form, jamMasukSelesai: e.target.value })}
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
               />
             </div>
@@ -137,11 +146,20 @@ export function PengaturanView({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Jam Pulang</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Pulang Mulai</label>
               <input
                 type="time"
                 value={form.jamPulang}
                 onChange={(e) => setForm({ ...form, jamPulang: e.target.value })}
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Pulang Selesai</label>
+              <input
+                type="time"
+                value={form.jamPulangSelesai || '16:00'}
+                onChange={(e) => setForm({ ...form, jamPulangSelesai: e.target.value })}
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
               />
             </div>
@@ -160,7 +178,7 @@ export function PengaturanView({
           </div>
 
           <div className="mt-4">
-            <label className="block text-xs font-semibold text-slate-700 mb-2">Hari Kerja Aktif</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-2">Hari Kerja Aktif (pilih semua untuk setiap hari)</label>
             <div className="flex flex-wrap gap-2">
               {DAYS.map((d) => {
                 const active = form.hariKerja.includes(d.id);

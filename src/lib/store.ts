@@ -40,19 +40,23 @@ export const IMG_TEACHER_FEMALE = '/src/assets/images/avatar_teacher_female_1798
 export const IMG_TEACHER_MALE = '/src/assets/images/avatar_teacher_male_1798339040129.jpg';
 export const IMG_LOGIN_HERO = '/src/assets/images/school_login_hero_1798339040516.jpg';
 
+const SCHEDULE_MIGRATION_KEY = 'absensiqr_schedule_wita_v2';
+
 const DEFAULT_PENGATURAN: PengaturanConfig = {
   namaSekolah: 'SMP Negeri 1 Makassar',
   alamatSekolah: 'Jl. Baji Areng No. 17, Makassar, Sulawesi Selatan',
   jamMasuk: '07:00',
-  batasTerlambat: '07:15',
-  jamPulang: '14:00',
+  jamMasukSelesai: '09:00',
+  batasTerlambat: '09:00',
+  jamPulang: '12:00',
+  jamPulangSelesai: '16:00',
   zonaWaktu: 'Asia/Makassar',
   masaBerlakuQR: 60,
   validasiGPS: true,
   schoolLat: -5.147665,
   schoolLng: 119.432732,
   radiusSekolah: 150,
-  hariKerja: [1, 2, 3, 4, 5, 6],
+  hariKerja: [1, 2, 3, 4, 5, 6, 7],
   verifikasiPerangkat: false,
   apiMode: 'LOCAL',
   appsScriptUrl: '',
@@ -488,7 +492,38 @@ export function loadDatabaseSync(): DatabaseState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as DatabaseState;
+    const parsed = JSON.parse(raw) as DatabaseState;
+    if (parsed && parsed.pengaturan) {
+      const migrated = localStorage.getItem(SCHEDULE_MIGRATION_KEY) === '1';
+      if (!migrated) {
+        parsed.pengaturan = {
+          ...parsed.pengaturan,
+          hariKerja: [1, 2, 3, 4, 5, 6, 7],
+          jamMasuk: '07:00',
+          jamMasukSelesai: '09:00',
+          batasTerlambat: '09:00',
+          jamPulang: '12:00',
+          jamPulangSelesai: '16:00',
+          zonaWaktu: parsed.pengaturan.zonaWaktu || 'Asia/Makassar',
+        };
+        try {
+          localStorage.setItem(SCHEDULE_MIGRATION_KEY, '1');
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+        } catch {
+          // ignore quota error
+        }
+      } else {
+        parsed.pengaturan = {
+          ...parsed.pengaturan,
+          jamMasukSelesai: parsed.pengaturan.jamMasukSelesai || '09:00',
+          jamPulangSelesai: parsed.pengaturan.jamPulangSelesai || '16:00',
+          hariKerja: Array.isArray(parsed.pengaturan.hariKerja) && parsed.pengaturan.hariKerja.length
+            ? parsed.pengaturan.hariKerja
+            : [1, 2, 3, 4, 5, 6, 7],
+        };
+      }
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -613,7 +648,8 @@ export async function processQrAttendance(
   const nowTime = parts.timeStr;
   const device = getBrowserDeviceInfo();
 
-  // 1. Validate holiday / weekend
+  // 1. Validate holiday / active days
+  const tzLabel = tz === 'Asia/Makassar' ? 'WITA' : tz === 'Asia/Jakarta' ? 'WIB' : tz === 'Asia/Jayapura' ? 'WIT' : tz;
   const holiday = db.hariLibur.find((h) => h.tanggal === today);
   if (holiday) {
     return {
@@ -624,6 +660,39 @@ export async function processQrAttendance(
   if (!cfg.hariKerja.includes(parts.weekday)) {
     return {
       result: { ok: false, message: 'Bukan hari kerja aktif.', detail: 'Silakan hubungi operator apabila terdapat jadwal piket khusus.' },
+      updatedDb: db,
+    };
+  }
+
+  // 1b. Validate attendance time window (Datang 07:00-09:00, Pulang 12:00-16:00)
+  const toMins = (hhmm: string) => {
+    const [h, m] = String(hhmm || '00:00').split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  const nowMinsWindow = toMins(nowTime);
+  const nowShort = nowTime.slice(0, 5);
+  const masukStart = cfg.jamMasuk || '07:00';
+  const masukEnd = cfg.jamMasukSelesai || '09:00';
+  const pulangStart = cfg.jamPulang || '12:00';
+  const pulangEnd = cfg.jamPulangSelesai || '16:00';
+
+  if (actionType === 'MASUK' && (nowMinsWindow < toMins(masukStart) || nowMinsWindow > toMins(masukEnd))) {
+    return {
+      result: {
+        ok: false,
+        message: `Absensi datang hanya dibuka pukul ${masukStart} - ${masukEnd} ${tzLabel}.`,
+        detail: `Waktu saat ini: ${nowShort} ${tzLabel}. Absensi aktif setiap hari.`,
+      },
+      updatedDb: db,
+    };
+  }
+  if (actionType === 'PULANG' && (nowMinsWindow < toMins(pulangStart) || nowMinsWindow > toMins(pulangEnd))) {
+    return {
+      result: {
+        ok: false,
+        message: `Absensi pulang hanya dibuka pukul ${pulangStart} - ${pulangEnd} ${tzLabel}.`,
+        detail: `Waktu saat ini: ${nowShort} ${tzLabel}. Absensi aktif setiap hari.`,
+      },
       updatedDb: db,
     };
   }

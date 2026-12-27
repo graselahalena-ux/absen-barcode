@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
   LayoutDashboard,
   QrCode,
@@ -47,6 +47,8 @@ import {
 } from './lib/store';
 import { generateSalt, generateUniqueId, hashPassword } from './lib/crypto';
 import { getNowTimeStr, getTzShortLabel } from './lib/time';
+import { clearGoogleAccessToken, getGoogleAccessToken } from './lib/googleAuth';
+import { SheetsApiError, syncDatabaseToSheets } from './lib/googleSheets';
 import { LoginView } from './components/LoginView';
 import { ToastContainer } from './components/ToastContainer';
 import { Avatar } from './components/Avatar';
@@ -93,6 +95,8 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [clockStr, setClockStr] = useState(() => getNowTimeStr('Asia/Makassar'));
+  const [sheetSyncStatus, setSheetSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const syncTimerRef = useRef<number | null>(null);
 
   const pushToast = useCallback(
     (type: ToastMessage['type'], title: string, description?: string) => {
@@ -134,10 +138,55 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [db?.pengaturan.zonaWaktu]);
 
-  const commitDb = useCallback((next: DatabaseState) => {
-    saveDatabaseSync(next);
-    setDb(next);
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+    };
   }, []);
+
+  const commitDb = useCallback(
+    (next: DatabaseState, options?: { skipSheetSync?: boolean }) => {
+      saveDatabaseSync(next);
+      setDb(next);
+
+      if (options?.skipSheetSync) return;
+      const token = getGoogleAccessToken();
+      const spreadsheetId = next.pengaturan.spreadsheetId?.trim();
+      if (!token || !spreadsheetId) return;
+
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      setSheetSyncStatus('syncing');
+      syncTimerRef.current = window.setTimeout(() => {
+        void (async () => {
+          try {
+            await syncDatabaseToSheets(token, spreadsheetId, next);
+            setSheetSyncStatus('synced');
+          } catch (err) {
+            setSheetSyncStatus('error');
+            if (err instanceof SheetsApiError && err.status === 401) {
+              clearGoogleAccessToken();
+              pushToast(
+                'error',
+                'Sesi Google Sheets berakhir',
+                'Hubungkan kembali di menu Database Spreadsheet agar CRUD otomatis tersinkron.'
+              );
+            } else {
+              pushToast(
+                'error',
+                'Gagal sinkron ke Google Spreadsheet',
+                err instanceof Error ? err.message : 'Coba sinkronkan ulang di menu Database Spreadsheet.'
+              );
+            }
+          }
+        })();
+      }, 700);
+    },
+    [pushToast]
+  );
 
   const handleLogin = async (username: string, password: string) => {
     if (!db) return { ok: false, error: 'Sistem sedang memuat database.' };
@@ -154,7 +203,7 @@ export default function App() {
   const handleLogout = () => {
     if (db && session) {
       const next = appendLog(db, session.userId, session.nama, 'Logout', 'Pengguna keluar dari sesi.');
-      commitDb(next);
+      commitDb(next, { skipSheetSync: true });
     }
     saveSession(null);
     setSession(null);
@@ -173,7 +222,7 @@ export default function App() {
     if (session) {
       nextDb = appendLog(nextDb, session.userId, session.nama, 'Generate QR Lokasi', `Token ${nextToken.tokenId} aktif.`);
     }
-    commitDb(nextDb);
+    commitDb(nextDb, { skipSheetSync: true });
     return nextToken;
   };
 
@@ -607,15 +656,37 @@ export default function App() {
 
           <div className="flex items-center gap-4 shrink-0">
             {session.role === 'ADMIN' && db.pengaturan.spreadsheetUrl && (
-              <a
-                href={db.pengaturan.spreadsheetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900 whitespace-nowrap"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Buka Spreadsheet
-              </a>
+              <div className="hidden sm:inline-flex items-center gap-3">
+                {sheetSyncStatus === 'syncing' && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 whitespace-nowrap">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Menyinkronkan...
+                  </span>
+                )}
+                {sheetSyncStatus === 'synced' && (
+                  <span className="text-xs font-medium text-emerald-700 whitespace-nowrap">
+                    Tersinkron
+                  </span>
+                )}
+                {sheetSyncStatus === 'error' && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminRoute('spreadsheet')}
+                    className="text-xs font-medium text-rose-600 hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Cek Koneksi Sheets
+                  </button>
+                )}
+                <a
+                  href={db.pengaturan.spreadsheetUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900 whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Buka Spreadsheet
+                </a>
+              </div>
             )}
             <span className="hidden md:inline font-mono tabular-nums text-xs font-medium text-slate-600 whitespace-nowrap">
               {clockStr} {tzLabel}

@@ -51,8 +51,11 @@ function getGuruDashboard(session) {
     todayRecord: todayRecord,
     settings: {
       JamMasuk: settings.JamMasuk || '07:00',
-      BatasTerlambat: settings.BatasTerlambat || '07:15',
-      JamPulang: settings.JamPulang || '14:00',
+      JamMasukSelesai: settings.JamMasukSelesai || '09:00',
+      BatasTerlambat: settings.BatasTerlambat || '09:00',
+      JamPulang: settings.JamPulang || '12:00',
+      JamPulangSelesai: settings.JamPulangSelesai || '16:00',
+      HariAktif: settings.HariAktif || 'SEMUA',
     },
     summary: {
       totalHadir: tepatWaktu + terlambat,

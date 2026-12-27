@@ -96,7 +96,7 @@ export function AdminDashboard({ db, clockStr, onNavigate }: Props) {
             Ringkasan Kehadiran Guru
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {db.pengaturan.namaSekolah} · Jam masuk {db.pengaturan.jamMasuk} · Toleransi {db.pengaturan.batasTerlambat} · Pulang {db.pengaturan.jamPulang}
+            {db.pengaturan.namaSekolah} · {db.pengaturan.hariKerja.length === 7 ? 'Aktif setiap hari' : `${db.pengaturan.hariKerja.length} hari kerja`} · Datang {db.pengaturan.jamMasuk}–{db.pengaturan.jamMasukSelesai || '09:00'} · Pulang {db.pengaturan.jamPulang}–{db.pengaturan.jamPulangSelesai || '16:00'} {getTzShortLabel(tz)}
           </p>
         </div>
 
@@ -120,7 +120,7 @@ export function AdminDashboard({ db, clockStr, onNavigate }: Props) {
         <KpiCell label="Total Guru Aktif" value={stats.total} meta="Terdaftar di database" />
         <KpiCell label="Hadir Hari Ini" value={stats.hadir} meta={`${stats.persentase}% kehadiran`} accent="emerald" />
         <KpiCell label="Terlambat" value={stats.terlambat} meta={`Lewat ${db.pengaturan.batasTerlambat} ${getTzShortLabel(tz)}`} accent="amber" />
-        <KpiCell label="Sudah Pulang" value={stats.sudahPulang} meta={`Jadwal ${db.pengaturan.jamPulang} ${getTzShortLabel(tz)}`} accent="sky" />
+        <KpiCell label="Sudah Pulang" value={stats.sudahPulang} meta={`Jam ${db.pengaturan.jamPulang}–${db.pengaturan.jamPulangSelesai || '16:00'} ${getTzShortLabel(tz)}`} accent="sky" />
         <KpiCell label="Izin & Dinas Luar" value={stats.izin} meta={`${stats.pendingIzin} menunggu persetujuan`} />
         <KpiCell label="Sakit" value={stats.sakit} meta="Surat/laporan guru" />
         <KpiCell label="Belum Hadir" value={stats.tidakHadir} meta="Belum tercatat masuk" accent={stats.tidakHadir > 0 ? 'rose' : undefined} />

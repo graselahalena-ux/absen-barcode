@@ -74,11 +74,32 @@ function processAbsensi(payload, session) {
     }
 
     const settings = getPengaturanMap();
-    const tz = settings.ZonaWaktu || CONFIG.TIMEZONE;
+    const tz = settings.ZonaWaktu || CONFIG.TIMEZONE || 'Asia/Makassar';
+    const tzLabel = tz === 'Asia/Makassar' ? 'WITA' : (tz === 'Asia/Jakarta' ? 'WIB' : (tz === 'Asia/Jayapura' ? 'WIT' : tz));
     const today = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
     const nowTime = Utilities.formatDate(new Date(), tz, 'HH:mm:ss');
+    const nowShort = nowTime.slice(0, 5);
 
-    // Validasi hari libur
+    const normalizeHHMM = (val, fallback) => {
+      if (val instanceof Date && !isNaN(val.getTime())) {
+        return Utilities.formatDate(val, tz, 'HH:mm');
+      }
+      const s = String(val || '').trim();
+      return /^\d{1,2}:\d{2}/.test(s) ? s.slice(0, 5).padStart(5, '0') : fallback;
+    };
+    const toMins = (hhmm) => {
+      const parts = String(hhmm || '00:00').split(':').map(Number);
+      return (parts[0] || 0) * 60 + (parts[1] || 0);
+    };
+
+    const masukStart = normalizeHHMM(settings.JamMasuk, '07:00');
+    const masukEnd = normalizeHHMM(settings.JamMasukSelesai, '09:00');
+    const batasTerlambat = normalizeHHMM(settings.BatasTerlambat, masukEnd);
+    const pulangStart = normalizeHHMM(settings.JamPulang, '12:00');
+    const pulangEnd = normalizeHHMM(settings.JamPulangSelesai, '16:00');
+    const nowMins = toMins(nowShort);
+
+    // Validasi hari libur (hanya jika admin menambahkan tanggal khusus ke sheet HARI_LIBUR; selain itu aktif setiap hari)
     const holidays = sheetToObjects('HARI_LIBUR');
     const holiday = holidays.find((h) => String(h.Tanggal).slice(0, 10) === today);
     if (holiday) return { success: false, message: 'Hari ini libur: ' + holiday.NamaLibur };
@@ -114,14 +135,10 @@ function processAbsensi(payload, session) {
       }
     }
 
-    // Tentukan mode efektif (AUTO -> Masuk dulu, lalu Pulang)
+    // Tentukan mode efektif (AUTO -> Masuk saat jam datang, Pulang saat jam pulang)
     let actionType = requestedAction;
     if (actionType === 'AUTO') {
-      if (rowIndex === -1 || !values[rowIndex - 1][4]) {
-        actionType = 'MASUK';
-      } else if (!values[rowIndex - 1][5]) {
-        actionType = 'PULANG';
-      } else {
+      if (rowIndex > 0 && values[rowIndex - 1][4] && values[rowIndex - 1][5]) {
         return {
           success: false,
           alreadyComplete: true,
@@ -130,6 +147,31 @@ function processAbsensi(payload, session) {
           message: namaGuru + ' sudah absen masuk (' + values[rowIndex - 1][4] + ') dan pulang (' + values[rowIndex - 1][5] + ') hari ini.',
         };
       }
+      if (rowIndex === -1 || !values[rowIndex - 1][4]) {
+        actionType = 'MASUK';
+      } else {
+        actionType = 'PULANG';
+      }
+    }
+
+    // Validasi jendela waktu absensi (Aktif setiap hari)
+    if (actionType === 'MASUK' && (nowMins < toMins(masukStart) || nowMins > toMins(masukEnd))) {
+      return {
+        success: false,
+        outsideWindow: true,
+        guruId: targetGuruId,
+        namaGuru: namaGuru,
+        message: 'Absensi datang hanya dibuka pukul ' + masukStart + ' - ' + masukEnd + ' ' + tzLabel + ' (sekarang ' + nowShort + ' ' + tzLabel + '). Aktif setiap hari.',
+      };
+    }
+    if (actionType === 'PULANG' && (nowMins < toMins(pulangStart) || nowMins > toMins(pulangEnd))) {
+      return {
+        success: false,
+        outsideWindow: true,
+        guruId: targetGuruId,
+        namaGuru: namaGuru,
+        message: 'Absensi pulang hanya dibuka pukul ' + pulangStart + ' - ' + pulangEnd + ' ' + tzLabel + ' (sekarang ' + nowShort + ' ' + tzLabel + '). Aktif setiap hari.',
+      };
     }
 
     if (actionType === 'MASUK') {
@@ -141,7 +183,7 @@ function processAbsensi(payload, session) {
           message: namaGuru + ' sudah melakukan absensi masuk hari ini (' + values[rowIndex - 1][4] + ').',
         };
       }
-      const lateMins = calcLateMinutes(nowTime, settings.BatasTerlambat || '07:15');
+      const lateMins = calcLateMinutes(nowTime, batasTerlambat);
       const statusMasuk = lateMins > 0 ? 'TERLAMBAT' : 'TEPAT_WAKTU';
       const absId = 'ABS-' + today.replace(/-/g, '') + '-' + targetGuruId;
       sheet.appendRow([
