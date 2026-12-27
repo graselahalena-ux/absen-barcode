@@ -62,6 +62,18 @@ export function LaporanView({ db, onExported }: Props) {
     return { total: rows.length, tepat, terlambat, izin, sakit, alpha };
   }, [rows]);
 
+  const kepalaSekolah = useMemo(() => {
+    const isKepsek = (jabatan: string) => {
+      const j = String(jabatan || '').trim().toLowerCase();
+      return j.includes('kepala sekolah') && !j.includes('wakil');
+    };
+    return (
+      db.guru.find((g) => g.status === 'AKTIF' && isKepsek(g.jabatan)) ||
+      db.guru.find((g) => isKepsek(g.jabatan)) ||
+      null
+    );
+  }, [db.guru]);
+
   function handleExportCsv() {
     const headers = ['No', 'Tanggal', 'ID Guru', 'Nama Guru', 'Jam Masuk', 'Jam Pulang', 'Status Kehadiran', 'Keterlambatan (Menit)', 'Lokasi Masuk', 'Keterangan'];
     const data = rows.map((r, i) => [
@@ -274,14 +286,23 @@ export function LaporanView({ db, onExported }: Props) {
         </div>
       </div>
 
-      {/* Print-only Signature Area */}
-      <div className="print-only mt-12 grid grid-cols-2 text-xs text-slate-800">
-        <div />
-        <div className="text-center ml-auto w-60">
+      {/* Formal Signature Area: Kepala Sekolah Only (visible on screen & print) */}
+      <div className="print-break-inside-avoid pt-6 flex justify-end text-xs text-slate-800">
+        <div className="text-center w-64">
           <p>{formatIndonesianDate(today)}</p>
-          <p className="mt-1">Kepala Sekolah / Administrator,</p>
+          <p className="mt-1">Kepala Sekolah,</p>
           <div className="h-16" />
-          <p className="font-semibold underline">___________________________</p>
+          <p className="font-bold text-slate-900 underline">
+            {kepalaSekolah ? kepalaSekolah.nama : '___________________________'}
+          </p>
+          <p className="mt-0.5 font-mono text-[11px] text-slate-700">
+            NIP. {kepalaSekolah?.nip?.trim() ? kepalaSekolah.nip.trim() : '________________________'}
+          </p>
+          {!kepalaSekolah && (
+            <p className="no-print mt-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">
+              Isi jabatan &ldquo;Kepala Sekolah&rdquo; pada menu Data Guru agar nama &amp; NIP tampil otomatis.
+            </p>
+          )}
         </div>
       </div>
     </div>

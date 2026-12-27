@@ -797,17 +797,34 @@
       document.getElementById('pageTitle').textContent = 'Laporan & Export CSV';
       const box = document.getElementById('contentArea');
       box.innerHTML = '<p class="text-sm text-slate-500">Memuat laporan dari Google Spreadsheet...</p>';
-      const res = await api('getLaporanAbsensi', {});
+      const [res, guruRes] = await Promise.all([api('getLaporanAbsensi', {}), api('getGuru', {})]);
       if (!res || !res.success) {
         box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal memuat laporan absensi</p><p class="mt-1">' + esc((res && res.message) || 'Koneksi gagal.') + '</p></div>';
         return;
       }
       const rows = res.data || [];
+      const guruList = (guruRes && guruRes.success && Array.isArray(guruRes.data)) ? guruRes.data : [];
+      const isKepsek = (j) => {
+        const s = String(j || '').trim().toLowerCase();
+        return s.includes('kepala sekolah') && !s.includes('wakil');
+      };
+      const kepsek = guruList.find((g) => String(g.Status || '').toUpperCase() === 'AKTIF' && isKepsek(g.Jabatan)) || guruList.find((g) => isKepsek(g.Jabatan)) || null;
+      const todayFormatted = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Makassar' }).format(new Date());
       box.innerHTML =
         '<div class="no-print flex gap-2 mb-4"><button id="csvBtn" class="px-3.5 py-2 text-xs font-semibold border border-slate-300 bg-white rounded-lg">Export CSV</button><button onclick="window.print()" class="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Cetak PDF</button></div>' +
         '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Tanggal</th><th class="p-3">Guru</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th><th class="p-3">Telat</th></tr></thead><tbody>' +
         (rows.length ? rows.map((r) => '<tr class="border-b border-slate-100"><td class="p-3 mono">' + esc(String(r.Tanggal).slice(0, 10)) + '</td><td class="p-3 font-medium">' + esc(r.Nama) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td><td class="p-3 mono">' + esc(r.Keterlambatan || 0) + ' m</td></tr>').join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Belum ada data absensi.</td></tr>') +
-        '</tbody></table></div>';
+        '</tbody></table></div>' +
+        '<div class="mt-10 flex justify-end text-xs text-slate-800 print-card" style="border:none;box-shadow:none;">' +
+          '<div class="text-center w-64">' +
+            '<p>' + esc(todayFormatted) + '</p>' +
+            '<p class="mt-1">Kepala Sekolah,</p>' +
+            '<div class="h-16"></div>' +
+            '<p class="font-bold text-slate-900 underline">' + esc(kepsek ? kepsek.Nama : '___________________________') + '</p>' +
+            '<p class="mt-0.5 mono text-[11px] text-slate-700">NIP. ' + esc(kepsek && String(kepsek.NIP || '').trim() ? String(kepsek.NIP).trim() : '________________________') + '</p>' +
+            (!kepsek ? '<p class="no-print mt-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1">Isi jabatan &ldquo;Kepala Sekolah&rdquo; pada menu Data Guru agar nama &amp; NIP tampil otomatis.</p>' : '') +
+          '</div>' +
+        '</div>';
       document.getElementById('csvBtn').onclick = () => {
         const csv = 'Tanggal,GuruID,Nama,JamMasuk,JamPulang,Status,Telat\n' + rows.map((r) => [String(r.Tanggal).slice(0, 10), r.GuruID, '"' + String(r.Nama || '').replace(/"/g, '""') + '"', r.JamMasuk, r.JamPulang, r.StatusMasuk, r.Keterlambatan].join(',')).join('\n');
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'laporan-absensi.csv'; a.click();
