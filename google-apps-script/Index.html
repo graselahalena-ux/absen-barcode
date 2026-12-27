@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AbsensiQR Sekolah</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #0f172a; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+      .print-card { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+    }
+    .qr-box img, .qr-box canvas { margin: 0 auto; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed top-4 right-4 z-50 max-w-sm bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg"></div>
+
+  <!-- Guru Instant QR/Barcode Entry View (TANPA LOGIN) -->
+  <div id="loginView" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-sky-950">
+    <!-- Panel Utama Guru: Scan QR / Barcode ID Guru Langsung -->
+    <div id="guruEntryPanel" class="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-2xl">
+      <div class="flex items-center justify-between gap-3 mb-5">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-slate-900 text-sky-400 flex items-center justify-center font-bold text-lg shrink-0">QR</div>
+          <div>
+            <h1 class="text-lg font-bold text-slate-900 leading-tight">AbsensiQR Sekolah</h1>
+            <p class="text-xs text-slate-500">Scan QR / Barcode ID Guru</p>
+          </div>
+        </div>
+        <span id="entryClock" class="mono text-[10px] font-semibold bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg shrink-0"></span>
+      </div>
+
+      <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+        <strong>Tanpa perlu login!</strong> Arahkan QR Code / Barcode yang berisi <strong>ID Guru</strong> Anda ke kamera atau ketik langsung. Jika berhasil, Anda langsung masuk ke <strong>Dashboard Guru</strong>.
+      </p>
+
+      <!-- Mode Masuk / Pulang -->
+      <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-xl mb-4">
+        <button type="button" id="eModeAuto" onclick="setEntryMode('AUTO')" class="py-2 text-xs font-bold rounded-lg bg-slate-900 text-white transition-colors">Otomatis</button>
+        <button type="button" id="eModeMasuk" onclick="setEntryMode('MASUK')" class="py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-colors">Masuk</button>
+        <button type="button" id="eModePulang" onclick="setEntryMode('PULANG')" class="py-2 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition-colors">Pulang</button>
+      </div>
+
+      <!-- Hidden container untuk decode QR dari foto kamera / galeri (aman di iframe GAS & Google Sites) -->
+      <div id="qrFileDecodeBox" class="hidden"></div>
+
+      <!-- Kamera Scanner -->
+      <div id="entryReader" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[12px] mb-2.5"></div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+        <label class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors text-center cursor-pointer">
+          Foto QR (Kamera HP)
+          <input type="file" accept="image/*" capture="environment" onchange="scanQrFromFile(this, handleGuruQrEntry)" class="hidden" />
+        </label>
+        <button type="button" id="entryCamStart" onclick="startEntryScanner()" class="py-2.5 px-3 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg transition-colors">
+          Live Webcam
+        </button>
+      </div>
+      <button type="button" id="entryCamStop" onclick="stopScanner(); document.getElementById('entryCamStop').classList.add('hidden');" class="hidden w-full mb-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg">
+        Stop Kamera
+      </button>
+      <p class="text-[10px] text-slate-500 mb-3 leading-relaxed">
+        <strong>Tips:</strong> Jika <em>Live Webcam</em> diblokir oleh Google Apps Script / Google Sites, gunakan tombol hijau <strong>Foto QR (Kamera HP)</strong> atau <strong>Barcode Scanner USB</strong>.
+      </p>
+
+      <!-- Input Barcode Scanner USB / Manual GuruID -->
+      <form id="guruEntryForm" class="space-y-2.5 pt-3 border-t border-slate-100">
+        <label class="block text-[11px] font-semibold text-slate-600">Atau scan dengan Barcode Scanner USB / ketik ID Guru:</label>
+        <div class="flex gap-2">
+          <input id="entryGuruId" required autofocus placeholder="GR-001" autocomplete="off" class="flex-1 px-3.5 py-2.5 text-sm mono uppercase border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <button id="entrySubmitBtn" type="submit" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg whitespace-nowrap">
+            Absen &amp; Masuk
+          </button>
+        </div>
+      </form>
+
+      <p id="entryErr" class="hidden mt-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></p>
+      <p id="entryStatus" class="hidden mt-3 text-xs text-sky-800 bg-sky-50 border border-sky-200 rounded-lg p-2.5"></p>
+
+      <div class="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <a id="entryDirectLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-sky-700 hover:underline font-medium">
+          Buka di Tab Baru (Kamera)
+        </a>
+        <button type="button" onclick="showAdminLogin(true)" class="text-slate-500 hover:text-slate-900 font-semibold underline ml-auto">
+          Masuk sebagai Administrator &rarr;
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel Login Khusus Administrator -->
+    <div id="adminLoginPanel" class="hidden w-full max-w-md bg-white border border-slate-200 rounded-2xl p-7 sm:p-8 shadow-2xl">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-11 h-11 rounded-xl bg-slate-900 text-sky-400 flex items-center justify-center font-bold text-lg shrink-0">QR</div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 leading-tight">Login Administrator</h1>
+          <p class="text-xs text-slate-500">Panel Pengelola AbsensiQR Sekolah</p>
+        </div>
+      </div>
+
+      <form id="loginForm" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Username Administrator</label>
+          <input id="loginUser" required placeholder="admin" autocomplete="username" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+          <input id="loginPass" type="password" required placeholder="••••••••" autocomplete="current-password" class="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <button id="loginBtn" type="submit" class="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-lg transition-colors">
+          Masuk ke Panel Administrator
+        </button>
+      </form>
+
+      <p id="loginErr" class="hidden mt-3 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></p>
+
+      <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+        <button type="button" onclick="showAdminLogin(false)" class="text-sky-700 hover:underline font-semibold">
+          &larr; Kembali ke Scan QR Guru
+        </button>
+        <span class="text-slate-400">Default: <span class="mono text-slate-600">admin / admin123</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appView" class="hidden min-h-screen flex flex-col md:flex-row">
+    <aside class="no-print w-full md:w-64 bg-slate-900 text-slate-200 p-4 flex flex-col justify-between shrink-0">
+      <div>
+        <div class="pb-4 mb-4 border-b border-white/10">
+          <p class="font-bold text-white text-sm">AbsensiQR Sekolah</p>
+          <p id="userNameBadge" class="text-xs font-semibold text-white mt-1 truncate">-</p>
+          <p id="userBadge" class="text-[11px] text-sky-300 truncate">-</p>
+        </div>
+        <nav id="navMenu" class="space-y-1 text-sm"></nav>
+      </div>
+      <div class="pt-4 mt-4 border-t border-white/10 space-y-2">
+        <a id="openDirectLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden block text-center text-xs text-sky-300 hover:text-white underline py-1">
+          Buka di Tab Baru (Kamera/GPS)
+        </a>
+        <button id="logoutBtn" onclick="logout()" class="w-full py-2 text-xs font-semibold bg-white/10 hover:bg-white/20 rounded-lg text-white">
+          Keluar
+        </button>
+      </div>
+    </aside>
+
+    <main class="flex-1 p-4 md:p-8 max-w-6xl w-full mx-auto">
+      <div class="no-print flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-slate-200">
+        <h2 id="pageTitle" class="text-xl font-bold text-slate-900">Dashboard</h2>
+        <span id="liveClock" class="mono text-xs bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-slate-700"></span>
+      </div>
+      <div id="contentArea"></div>
+    </main>
+  </div>
+
+  <script>
+    let STATE = {
+      token: localStorage.getItem('gas_token') || '',
+      user: null,
+      entryMode: 'AUTO',
+      entryBusy: false,
+      lastAttendance: null,
+      tab: '',
+      scanner: null,
+      allGuruQr: [],
+    };
+
+    function esc(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, isErr) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed top-4 right-4 z-50 max-w-sm text-white text-xs font-medium px-4 py-3 rounded-xl shadow-lg ' + (isErr ? 'bg-rose-600' : 'bg-slate-900');
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function api(action, payload) {
+      return new Promise((resolve) => {
+        google.script.run
+          .withSuccessHandler((res) => {
+            if (res && res.code === 401) { logout(true); }
+            resolve(res);
+          })
+          .withFailureHandler((err) => resolve({ success: false, message: err.message || String(err) }))
+          .apiDispatch(action, STATE.token, payload || {});
+      });
+    }
+
+    // Live WITA Clock
+    setInterval(() => {
+      const now = new Date();
+      const s = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Makassar',
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+        hourCycle: 'h23',
+      }).format(now);
+      const t = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Makassar',
+        timeStyle: 'medium',
+        hourCycle: 'h23',
+      }).format(now);
+      const el = document.getElementById('liveClock');
+      if (el) el.textContent = s + ' WITA';
+      const ec = document.getElementById('entryClock');
+      if (ec) ec.textContent = t + ' WITA';
+    }, 1000);
+
+    // Direct Web App URL (iframe breakout on Google Sites for camera/GPS)
+    api('getWebAppUrl').then((res) => {
+      if (res && res.url) {
+        const a = document.getElementById('openDirectLink');
+        if (a) { a.href = res.url; a.classList.remove('hidden'); }
+        const ea = document.getElementById('entryDirectLink');
+        if (ea) { ea.href = res.url; ea.classList.remove('hidden'); }
+      }
+    });
+
+    function showAdminLogin(show) {
+      stopScanner();
+      const stopBtn = document.getElementById('entryCamStop');
+      if (stopBtn) stopBtn.classList.add('hidden');
+      document.getElementById('guruEntryPanel').classList.toggle('hidden', show);
+      document.getElementById('adminLoginPanel').classList.toggle('hidden', !show);
+      if (show) {
+        document.getElementById('loginUser').focus();
+      } else {
+        document.getElementById('entryGuruId').focus();
+      }
+    }
+
+    function setEntryMode(mode) {
+      STATE.entryMode = mode;
+      document.getElementById('eModeAuto').className = 'py-2 text-xs font-bold rounded-lg transition-colors ' + (mode === 'AUTO' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900');
+      document.getElementById('eModeMasuk').className = 'py-2 text-xs font-bold rounded-lg transition-colors ' + (mode === 'MASUK' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900');
+      document.getElementById('eModePulang').className = 'py-2 text-xs font-bold rounded-lg transition-colors ' + (mode === 'PULANG' ? 'bg-sky-600 text-white' : 'text-slate-600 hover:text-slate-900');
+    }
+
+    async function handleGuruQrEntry(rawCode) {
+      const code = String(rawCode || '').trim();
+      if (!code || STATE.entryBusy) return;
+      STATE.entryBusy = true;
+
+      const errEl = document.getElementById('entryErr');
+      const stEl = document.getElementById('entryStatus');
+      const btn = document.getElementById('entrySubmitBtn');
+      errEl.classList.add('hidden');
+      stEl.textContent = 'Memvalidasi ID Guru ' + code + ' & mencatat absensi...';
+      stEl.classList.remove('hidden');
+      btn.disabled = true;
+
+      const send = async (lat, lng) => {
+        const res = await api('scanGuruQrEntry', {
+          qrToken: code,
+          actionType: STATE.entryMode,
+          lat: lat,
+          lng: lng,
+          deviceInfo: 'Scan Barcode/QR Guru',
+        });
+        btn.disabled = false;
+        stEl.classList.add('hidden');
+        STATE.entryBusy = false;
+
+        if (!res || !res.success) {
+          errEl.textContent = (res && res.message) || 'QR Code / ID Guru tidak terdaftar.';
+          errEl.classList.remove('hidden');
+          showToast(errEl.textContent, true);
+          return;
+        }
+
+        await stopScanner();
+        const stopBtn = document.getElementById('entryCamStop');
+        if (stopBtn) stopBtn.classList.add('hidden');
+        document.getElementById('entryGuruId').value = '';
+
+        STATE.token = res.token;
+        STATE.user = res.user;
+        STATE.lastAttendance = res.attendance || null;
+        localStorage.setItem('gas_token', res.token);
+        showToast(res.message || ('Selamat datang, ' + res.user.nama), res.attendance && !res.attendance.success && !res.attendance.alreadyComplete);
+        enterApp();
+      };
+
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (p) => send(p.coords.latitude, p.coords.longitude),
+          () => send(0, 0),
+          { timeout: 3000 }
+        );
+      } else {
+        send(0, 0);
+      }
+    }
+
+    async function scanQrFromFile(inputEl, onDecoded) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      inputEl.value = '';
+      if (!window.Html5Qrcode) { showToast('Library scanner belum termuat.', true); return; }
+      try {
+        showToast('Membaca QR Code dari foto...', false);
+        const fileScanner = new Html5Qrcode('qrFileDecodeBox');
+        const decoded = await fileScanner.scanFile(file, false);
+        try { fileScanner.clear(); } catch (e) {}
+        onDecoded(decoded);
+      } catch (err) {
+        showToast('QR Code tidak terbaca pada foto. Pastikan gambar jelas & tidak silau.', true);
+      }
+    }
+
+    function startEntryScanner() {
+      if (!window.Html5Qrcode) { showToast('Library scanner belum termuat.', true); return; }
+      stopScanner();
+      STATE.scanner = new Html5Qrcode('entryReader');
+      document.getElementById('entryCamStop').classList.remove('hidden');
+      STATE.scanner.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: 220 },
+        (decoded) => handleGuruQrEntry(decoded),
+        () => {}
+      ).catch(() => {
+        showToast('Live webcam diblokir sandbox Google Apps Script. Gunakan tombol hijau Foto QR (Kamera HP) atau ketik/scan USB ID Guru.', true);
+        document.getElementById('entryCamStop').classList.add('hidden');
+      });
+    }
+
+    document.getElementById('guruEntryForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      handleGuruQrEntry(document.getElementById('entryGuruId').value);
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('loginBtn');
+      const err = document.getElementById('loginErr');
+      btn.disabled = true; btn.textContent = 'Memverifikasi...'; err.classList.add('hidden');
+      const res = await api('loginUser', {
+        username: document.getElementById('loginUser').value,
+        password: document.getElementById('loginPass').value,
+        expectedRole: 'ADMIN',
+      });
+      btn.disabled = false; btn.textContent = 'Masuk ke Panel Administrator';
+      if (!res.success) { err.textContent = res.message; err.classList.remove('hidden'); return; }
+      STATE.token = res.token;
+      STATE.user = res.user;
+      STATE.lastAttendance = null;
+      localStorage.setItem('gas_token', res.token);
+      enterApp();
+    });
+
+    // Auto-restore saved session on refresh
+    if (STATE.token) {
+      api('getUserProfile').then((res) => {
+        if (res && res.success && res.user) {
+          STATE.user = res.user;
+          enterApp();
+        } else {
+          logout(true);
+        }
+      });
+    }
+
+    function logout(silent) {
+      stopScanner();
+      if (!silent && STATE.token) api('logout');
+      STATE.token = ''; STATE.user = null; STATE.lastAttendance = null;
+      localStorage.removeItem('gas_token');
+      document.getElementById('appView').classList.add('hidden');
+      document.getElementById('loginView').classList.remove('hidden');
+      showAdminLogin(false);
+    }
+
+    function enterApp() {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      document.getElementById('userNameBadge').textContent = STATE.user.nama || STATE.user.username;
+      document.getElementById('userBadge').textContent = STATE.user.role === 'ADMIN'
+        ? 'Administrator · ' + STATE.user.username
+        : 'Guru · ' + (STATE.user.guruId || STATE.user.username);
+      const logoutBtn = document.getElementById('logoutBtn');
+      if (logoutBtn) {
+        logoutBtn.textContent = STATE.user.role === 'ADMIN' ? 'Keluar' : 'Selesai / Scan Berikutnya';
+      }
+
+      const items = STATE.user.role === 'ADMIN'
+        ? [
+            ['dashboard', 'Dashboard Admin'],
+            ['qrGuru', 'QR Code Guru'],
+            ['kioskScan', 'Scan Absensi Sekolah'],
+            ['guru', 'Data Guru'],
+            ['izin', 'Persetujuan Izin'],
+            ['laporan', 'Laporan & CSV'],
+            ['pengaturan', 'Pengaturan'],
+          ]
+        : [
+            ['guruDashboard', 'Dashboard Guru'],
+            ['myQr', 'QR Code Saya'],
+            ['scan', 'Absensi Mandiri'],
+            ['riwayat', 'Riwayat Pribadi'],
+            ['izinGuru', 'Ajukan Izin'],
+          ];
+
+      document.getElementById('navMenu').innerHTML = items.map(([id, label]) =>
+        '<button onclick="openTab(\'' + id + '\')" data-tab="' + id + '" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white">' + esc(label) + '</button>'
+      ).join('');
+      openTab(items[0][0]);
+    }
+
+    async function stopScanner() {
+      if (STATE.scanner) {
+        try { await STATE.scanner.stop(); STATE.scanner.clear(); } catch (e) {}
+        STATE.scanner = null;
+      }
+    }
+
+    function openTab(tab) {
+      stopScanner();
+      STATE.tab = tab;
+      document.querySelectorAll('.nav-btn').forEach((b) => {
+        b.className = 'nav-btn w-full text-left px-3 py-2.5 rounded-lg ' + (b.dataset.tab === tab ? 'bg-sky-600 text-white font-semibold' : 'text-slate-300 hover:bg-white/10 hover:text-white');
+      });
+      if (tab === 'dashboard') renderDashboard();
+      if (tab === 'qrGuru') renderAdminQrCards();
+      if (tab === 'kioskScan') renderKioskScan();
+      if (tab === 'guru') renderGuru();
+      if (tab === 'izin') renderIzinAdmin();
+      if (tab === 'laporan') renderLaporan();
+      if (tab === 'pengaturan') renderPengaturan();
+      if (tab === 'guruDashboard') renderGuruDashboard();
+      if (tab === 'myQr') renderGuruQrCard();
+      if (tab === 'scan') renderScanGuru();
+      if (tab === 'riwayat') renderRiwayatGuru();
+      if (tab === 'izinGuru') renderIzinGuru();
+    }
+
+    function downloadQrImage(containerId, filename) {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      const canvas = box.querySelector('canvas');
+      const img = box.querySelector('img');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img ? img.src : '');
+      if (!dataUrl) { showToast('QR Code belum siap diunduh.', true); return; }
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      a.click();
+    }
+
+    function statusBadgeHtml(status) {
+      const s = String(status || '').toUpperCase();
+      if (s === 'TEPAT_WAKTU' || s === 'PULANG' || s === 'DISETUJUI' || s === 'AKTIF') {
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">' + esc(s.replace('_', ' ')) + '</span>';
+      }
+      if (s === 'TERLAMBAT' || s === 'MENUNGGU' || s === 'BELUM_PULANG') {
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">' + esc(s.replace('_', ' ')) + '</span>';
+      }
+      if (s === 'DITOLAK' || s === 'NONAKTIF') {
+        return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">' + esc(s.replace('_', ' ')) + '</span>';
+      }
+      return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">' + esc(s || '-') + '</span>';
+    }
+
+    // ==================== PORTAL ADMIN ====================
+    async function renderDashboard() {
+      document.getElementById('pageTitle').textContent = 'Dashboard Administrator';
+      const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat data dari Google Spreadsheet...</p>';
+      const res = await api('getDashboardData');
+      if (!res.success) { box.innerHTML = '<p class="text-sm text-rose-600">' + esc(res.message) + '</p>'; return; }
+      const s = res.summary;
+      box.innerHTML =
+        '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">' +
+          [['Total Guru Aktif', s.totalGuru], ['Hadir Hari Ini', s.hadir], ['Terlambat', s.terlambat], ['Sudah Pulang', s.pulang], ['Izin / Dinas', s.izin], ['Sakit', s.sakit], ['Belum Hadir', s.tidakHadir]].map(([k, v]) =>
+            '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">' + esc(k) + '</p><p class="text-2xl font-bold mono mt-1">' + esc(v) + '</p></div>'
+          ).join('') +
+        '</div>' +
+        '<div class="flex flex-wrap gap-2 mb-5">' +
+          '<button onclick="openTab(\'kioskScan\')" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-lg">Buka Scan Absensi Sekolah</button>' +
+          '<button onclick="openTab(\'qrGuru\')" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">Lihat Semua QR Code Guru</button>' +
+        '</div>' +
+        '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><div class="px-4 py-3 border-b font-semibold text-xs text-slate-700">Absensi Terbaru (' + esc(res.tanggal) + ')</div><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Nama Guru</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th></tr></thead><tbody>' +
+        (res.recent.length ? res.recent.map((r) => '<tr class="border-b border-slate-100"><td class="p-3 font-medium">' + esc(r.Nama) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td></tr>').join('') : '<tr><td colspan="4" class="p-6 text-center text-slate-500">Belum ada absensi hari ini.</td></tr>') +
+        '</tbody></table></div>';
+    }
+
+    async function renderAdminQrCards() {
+      document.getElementById('pageTitle').textContent = 'QR Code Permanen Masing-Masing Guru';
+      const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat daftar QR Code guru...</p>';
+      const res = await api('getGuruQrCards');
+      if (!res.success) { box.innerHTML = '<p class="text-sm text-rose-600">' + esc(res.message) + '</p>'; return; }
+      STATE.allGuruQr = res.data || [];
+
+      box.innerHTML =
+        '<div class="no-print bg-sky-50 border border-sky-200 rounded-xl p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+          '<p class="text-xs text-sky-900 leading-relaxed"><strong>QR Code Permanen:</strong> Setiap guru memiliki 1 QR Code tetap berdasarkan <span class="mono font-semibold">GuruID</span> (tidak berubah dan tidak kedaluwarsa). Cetak atau unduh untuk digunakan absensi datang dan pulang di sekolah.</p>' +
+          '<button onclick="window.print()" class="shrink-0 px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg">Cetak Semua Kartu</button>' +
+        '</div>' +
+        '<div class="no-print mb-4"><input id="qrSearchInput" placeholder="Cari nama, NIP, mapel, atau ID guru..." class="w-full sm:w-80 px-3.5 py-2 text-xs bg-white border border-slate-300 rounded-lg" /></div>' +
+        '<div id="qrCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>';
+
+      const drawGrid = (query) => {
+        const q = String(query || '').trim().toLowerCase();
+        const filtered = STATE.allGuruQr.filter((g) =>
+          !q ||
+          g.Nama.toLowerCase().includes(q) ||
+          g.GuruID.toLowerCase().includes(q) ||
+          g.Mapel.toLowerCase().includes(q) ||
+          g.NIP.toLowerCase().includes(q)
+        );
+        const grid = document.getElementById('qrCardsGrid');
+        if (!filtered.length) {
+          grid.innerHTML = '<p class="col-span-full text-sm text-slate-500 py-8 text-center">Belum ada data guru yang cocok.</p>';
+          return;
+        }
+        grid.innerHTML = filtered.map((g) => {
+          const cid = 'qr-admin-' + g.GuruID.replace(/[^a-zA-Z0-9_-]/g, '');
+          return '<div class="print-card bg-white border border-slate-200 rounded-2xl p-5 text-center shadow-sm flex flex-col items-center">' +
+            '<p class="text-[10px] font-bold uppercase tracking-wider text-sky-700">' + esc(res.schoolName || 'AbsensiQR Sekolah') + '</p>' +
+            '<h3 class="text-sm font-bold text-slate-900 mt-1">' + esc(g.Nama) + '</h3>' +
+            '<p class="text-[11px] text-slate-500">' + esc(g.Mapel || g.Jabatan || 'Guru') + '</p>' +
+            '<div id="' + cid + '" class="qr-box bg-white p-3 rounded-xl border border-slate-100 my-3"></div>' +
+            '<p class="mono text-xs font-bold bg-slate-100 px-3 py-1 rounded-lg text-slate-800">' + esc(g.qrValue) + '</p>' +
+            (g.NIP ? '<p class="mono text-[10px] text-slate-400 mt-1">NIP: ' + esc(g.NIP) + '</p>' : '') +
+            '<div class="no-print flex gap-2 mt-4 w-full">' +
+              '<button onclick="downloadQrImage(\'' + cid + '\', \'QR-' + esc(g.GuruID) + '.png\')" class="flex-1 py-1.5 text-[11px] font-semibold border border-slate-300 hover:bg-slate-50 rounded-lg">Unduh PNG</button>' +
+              '<button onclick="window.print()" class="flex-1 py-1.5 text-[11px] font-semibold bg-slate-900 text-white rounded-lg">Cetak</button>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+        filtered.forEach((g) => {
+          const cid = 'qr-admin-' + g.GuruID.replace(/[^a-zA-Z0-9_-]/g, '');
+          const el = document.getElementById(cid);
+          if (el) {
+            new QRCode(el, { text: g.qrValue, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.H });
+          }
+        });
+      };
+
+      drawGrid('');
+      document.getElementById('qrSearchInput').addEventListener('input', (e) => drawGrid(e.target.value));
+    }
+
+    function renderKioskScan() {
+      document.getElementById('pageTitle').textContent = 'Scan QR Code Absensi Sekolah (Kiosk)';
+      const box = document.getElementById('contentArea');
+      box.innerHTML =
+        '<div class="max-w-lg mx-auto bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">' +
+          '<p class="text-xs text-slate-600 leading-relaxed">Arahkan kamera ke <strong>QR Code permanen guru</strong> saat datang atau pulang. Mode <strong>Otomatis</strong> akan mencatat Masuk terlebih dahulu, lalu Pulang pada scan berikutnya.</p>' +
+          '<div class="grid grid-cols-3 gap-2">' +
+            '<button id="kAuto" class="py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Otomatis</button>' +
+            '<button id="kIn" class="py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg">Masuk</button>' +
+            '<button id="kOut" class="py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg">Pulang</button>' +
+          '</div>' +
+          '<div id="kioskReader" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[16px]"></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
+            '<label class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg text-center cursor-pointer">Foto QR (Kamera HP)<input id="kFileInput" type="file" accept="image/*" capture="environment" class="hidden" /></label>' +
+            '<button id="kCamStart" class="py-2.5 px-3 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-lg">Live Webcam</button>' +
+          '</div>' +
+          '<button id="kCamStop" class="hidden w-full py-2 bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg">Stop Kamera</button>' +
+          '<div class="flex gap-2 pt-3 border-t">' +
+            '<input id="kManualId" placeholder="Atau ketik GuruID (mis. GR-001)" class="flex-1 px-3 py-2 text-xs mono border border-slate-300 rounded-lg" />' +
+            '<button id="kSendId" class="px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg">Catat</button>' +
+          '</div>' +
+          '<div id="kResult" class="hidden p-4 rounded-xl border text-xs"></div>' +
+        '</div>';
+
+      let mode = 'AUTO';
+      let busy = false;
+      const setMode = (m) => {
+        mode = m;
+        document.getElementById('kAuto').className = 'py-2 text-xs font-semibold rounded-lg ' + (m === 'AUTO' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700');
+        document.getElementById('kIn').className = 'py-2 text-xs font-semibold rounded-lg ' + (m === 'MASUK' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700');
+        document.getElementById('kOut').className = 'py-2 text-xs font-semibold rounded-lg ' + (m === 'PULANG' ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-700');
+      };
+      document.getElementById('kAuto').onclick = () => setMode('AUTO');
+      document.getElementById('kIn').onclick = () => setMode('MASUK');
+      document.getElementById('kOut').onclick = () => setMode('PULANG');
+
+      const submitKiosk = async (code) => {
+        if (busy) return;
+        busy = true;
+        const resEl = document.getElementById('kResult');
+        resEl.className = 'p-4 rounded-xl border text-xs bg-slate-50 border-slate-200 text-slate-700';
+        resEl.textContent = 'Memproses QR Code ' + code + '...';
+        resEl.classList.remove('hidden');
+
+        const r = await api('processAbsensi', {
+          actionType: mode,
+          qrToken: code,
+          deviceInfo: 'Kiosk QR Sekolah',
+        });
+
+        resEl.className = 'p-4 rounded-xl border text-xs ' + (r.success ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900');
+        resEl.innerHTML = '<p class="font-bold text-sm">' + esc(r.message) + '</p>' +
+          (r.timestamp ? '<p class="mono mt-1">Waktu: ' + esc(r.timestamp) + ' WITA' + (r.statusMasuk ? ' · ' + esc(r.statusMasuk.replace('_', ' ')) : '') + '</p>' : '');
+        showToast(r.message, !r.success);
+        document.getElementById('kManualId').value = '';
+        setTimeout(() => { busy = false; }, 2200);
+      };
+
+      document.getElementById('kSendId').onclick = () => {
+        const v = document.getElementById('kManualId').value.trim();
+        if (v) submitKiosk(v);
+      };
+      document.getElementById('kFileInput').onchange = function () { scanQrFromFile(this, submitKiosk); };
+      document.getElementById('kCamStart').onclick = () => {
+        if (!window.Html5Qrcode) { showToast('Library scanner belum termuat.', true); return; }
+        STATE.scanner = new Html5Qrcode('kioskReader');
+        document.getElementById('kCamStop').classList.remove('hidden');
+        STATE.scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, (decoded) => {
+          submitKiosk(decoded);
+        }, () => {}).catch(() => {
+          showToast('Live webcam diblokir sandbox Google Apps Script. Gunakan tombol hijau Foto QR (Kamera HP) atau Barcode Scanner USB.', true);
+          document.getElementById('kCamStop').classList.add('hidden');
+        });
+      };
+      document.getElementById('kCamStop').onclick = async () => {
+        await stopScanner();
+        document.getElementById('kCamStop').classList.add('hidden');
+      };
+    }
+
+    async function renderGuru() {
+      document.getElementById('pageTitle').textContent = 'Data Guru';
+      const box = document.getElementById('contentArea');
+      const res = await api('getGuru');
+      const rows = (res && res.data) || [];
+      box.innerHTML =
+        '<form id="addGuruForm" class="bg-white border border-slate-200 rounded-xl p-4 mb-5 grid grid-cols-1 md:grid-cols-4 gap-2.5">' +
+          '<input name="nama" required placeholder="Nama Lengkap" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="nip" placeholder="NIP / NUPTK" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="mapel" required placeholder="Mata Pelajaran" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="email" type="email" placeholder="Email (untuk username)" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="jabatan" placeholder="Jabatan" value="Guru Mata Pelajaran" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="username" placeholder="Username (opsional)" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="password" placeholder="Password Awal (guru123)" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<button type="submit" class="bg-slate-900 text-white text-xs font-semibold rounded-lg py-2">+ Tambah Guru</button>' +
+        '</form>' +
+        '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">ID / QR</th><th class="p-3">Nama</th><th class="p-3">Mapel</th><th class="p-3">Email</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr></thead><tbody>' +
+        (rows.length ? rows.map((g) =>
+          '<tr class="border-b border-slate-100">' +
+            '<td class="p-3 mono font-bold">' + esc(g.GuruID) + '</td>' +
+            '<td class="p-3 font-medium">' + esc(g.Nama) + '</td>' +
+            '<td class="p-3">' + esc(g.Mapel) + '</td>' +
+            '<td class="p-3">' + esc(g.Email || '-') + '</td>' +
+            '<td class="p-3">' + statusBadgeHtml(g.Status) + '</td>' +
+            '<td class="p-3 text-right whitespace-nowrap"><button onclick="openTab(\'qrGuru\')" class="text-sky-700 font-semibold hover:underline mr-3">Lihat QR</button><button onclick="delGuru(\'' + esc(g.GuruID) + '\')" class="text-rose-600 font-semibold hover:underline">Hapus</button></td>' +
+          '</tr>'
+        ).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Belum ada data guru.</td></tr>') +
+        '</tbody></table></div>';
+
+      document.getElementById('addGuruForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        const r = await api('addGuru', fd);
+        showToast(r.message, !r.success);
+        if (r.success) renderGuru();
+      });
+      window.delGuru = async (id) => {
+        if (!confirm('Hapus data guru ' + id + '?')) return;
+        const r = await api('deleteGuru', { guruId: id });
+        showToast(r.message, !r.success);
+        renderGuru();
+      };
+    }
+
+    async function renderIzinAdmin() {
+      document.getElementById('pageTitle').textContent = 'Persetujuan Izin & Cuti';
+      const box = document.getElementById('contentArea');
+      const res = await api('getIzin');
+      const rows = (res && res.data) || [];
+      box.innerHTML = rows.length ? rows.map((i) =>
+        '<div class="bg-white border border-slate-200 rounded-xl p-4 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+          '<div><p class="text-sm font-bold">' + esc(i.NamaGuru || i.GuruID) + ' · ' + esc(i.JenisIzin) + '</p>' +
+          '<p class="text-xs mono text-slate-500 mt-0.5">' + esc(String(i.TanggalMulai).slice(0, 10)) + ' s.d. ' + esc(String(i.TanggalSelesai).slice(0, 10)) + ' · ' + statusBadgeHtml(i.StatusPersetujuan) + '</p>' +
+          '<p class="text-xs text-slate-700 mt-1">' + esc(i.Keterangan) + '</p></div>' +
+          (i.StatusPersetujuan === 'MENUNGGU' ? '<div class="flex gap-2 shrink-0"><button onclick="decideIzin(\'' + esc(i.IzinID) + '\', \'DITOLAK\')" class="px-3 py-1.5 text-xs border border-rose-200 text-rose-700 rounded-lg">Tolak</button><button onclick="decideIzin(\'' + esc(i.IzinID) + '\', \'DISETUJUI\')" class="px-3 py-1.5 text-xs bg-slate-900 text-white rounded-lg">Setujui</button></div>' : '') +
+        '</div>'
+      ).join('') : '<p class="text-sm text-slate-500">Belum ada pengajuan izin.</p>';
+      window.decideIzin = async (izinId, status) => {
+        const r = await api('approveIzin', { izinId, status, catatanAdmin: status + ' oleh Administrator' });
+        showToast(r.message, !r.success);
+        renderIzinAdmin();
+      };
+    }
+
+    async function renderLaporan() {
+      document.getElementById('pageTitle').textContent = 'Laporan & Export CSV';
+      const box = document.getElementById('contentArea');
+      const res = await api('getLaporanAbsensi', {});
+      const rows = (res && res.data) || [];
+      box.innerHTML =
+        '<div class="no-print flex gap-2 mb-4"><button id="csvBtn" class="px-3.5 py-2 text-xs font-semibold border border-slate-300 bg-white rounded-lg">Export CSV</button><button onclick="window.print()" class="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Cetak PDF</button></div>' +
+        '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Tanggal</th><th class="p-3">Guru</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th><th class="p-3">Telat</th></tr></thead><tbody>' +
+        (rows.length ? rows.map((r) => '<tr class="border-b border-slate-100"><td class="p-3 mono">' + esc(String(r.Tanggal).slice(0, 10)) + '</td><td class="p-3 font-medium">' + esc(r.Nama) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td><td class="p-3 mono">' + esc(r.Keterlambatan || 0) + ' m</td></tr>').join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Belum ada data absensi.</td></tr>') +
+        '</tbody></table></div>';
+      document.getElementById('csvBtn').onclick = () => {
+        const csv = 'Tanggal,GuruID,Nama,JamMasuk,JamPulang,Status,Telat\n' + rows.map((r) => [String(r.Tanggal).slice(0, 10), r.GuruID, '"' + String(r.Nama || '').replace(/"/g, '""') + '"', r.JamMasuk, r.JamPulang, r.StatusMasuk, r.Keterlambatan].join(',')).join('\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'laporan-absensi.csv'; a.click();
+      };
+    }
+
+    async function renderPengaturan() {
+      document.getElementById('pageTitle').textContent = 'Pengaturan Sekolah';
+      const box = document.getElementById('contentArea');
+      const res = await api('getPengaturan');
+      const d = (res && res.data) || {};
+      box.innerHTML =
+        '<form id="cfgForm" class="bg-white border border-slate-200 rounded-xl p-5 max-w-xl grid grid-cols-2 gap-3">' +
+          ['JamMasuk', 'BatasTerlambat', 'JamPulang', 'ValidasiGPS', 'RadiusSekolah', 'SchoolLat', 'SchoolLng'].map((k) =>
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">' + esc(k) + '</label><input name="' + esc(k) + '" value="' + esc(d[k] || '') + '" class="w-full px-3 py-2 text-xs mono border rounded-lg" /></div>'
+          ).join('') +
+          '<button type="submit" class="col-span-2 mt-2 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-lg">Simpan Pengaturan</button>' +
+        '</form>';
+      document.getElementById('cfgForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const r = await api('updatePengaturan', Object.fromEntries(new FormData(e.target).entries()));
+        showToast(r.message, !r.success);
+      });
+    }
+
+    // ==================== PORTAL GURU ====================
+    async function renderGuruDashboard() {
+      document.getElementById('pageTitle').textContent = 'Dashboard Guru';
+      const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat dashboard pribadi Anda...</p>';
+      const res = await api('getGuruDashboard');
+      if (!res.success) { box.innerHTML = '<p class="text-sm text-rose-600">' + esc(res.message) + '</p>'; return; }
+
+      const g = res.guru || {};
+      const tr = res.todayRecord;
+      const s = res.summary || {};
+      const la = STATE.lastAttendance;
+      const bannerHtml = la
+        ? '<div class="mb-5 p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ' +
+            (la.success ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900') + '">' +
+            '<div>' +
+              '<p class="text-sm font-bold">' + esc(la.message || 'Status absensi diperbarui') + '</p>' +
+              (la.timestamp ? '<p class="text-xs mono mt-0.5">Waktu tercatat: ' + esc(la.timestamp) + ' WITA' + (la.statusMasuk ? ' · ' + esc(la.statusMasuk.replace('_', ' ')) : '') + '</p>' : '') +
+            '</div>' +
+            '<button onclick="STATE.lastAttendance=null; renderGuruDashboard();" class="text-xs font-semibold underline shrink-0">Tutup</button>' +
+          '</div>'
+        : '';
+
+      box.innerHTML =
+        bannerHtml +
+        '<div class="bg-slate-900 text-white rounded-2xl p-6 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">' +
+          '<div>' +
+            '<p class="text-xs text-sky-300 font-semibold">' + esc(res.schoolName || 'AbsensiQR Sekolah') + '</p>' +
+            '<h3 class="text-xl font-bold mt-1">Selamat Datang, ' + esc(g.Nama) + '</h3>' +
+            '<p class="text-xs text-slate-300 mt-1">' + esc(g.Jabatan || 'Guru') + (g.Mapel ? ' · ' + esc(g.Mapel) : '') + ' · <span class="mono">' + esc(g.GuruID) + '</span></p>' +
+          '</div>' +
+          '<div class="flex flex-wrap gap-2 shrink-0">' +
+            '<button onclick="openTab(\'myQr\')" class="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold rounded-lg">QR Code Saya</button>' +
+            '<button onclick="openTab(\'scan\')" class="px-4 py-2 bg-white/15 hover:bg-white/25 text-white text-xs font-semibold rounded-lg">Absensi Mandiri</button>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Status Hari Ini (' + esc(res.tanggal) + ')</p><div class="mt-2">' + (tr ? statusBadgeHtml(tr.StatusMasuk) : statusBadgeHtml('BELUM ABSEN')) + '</div></div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Jam Masuk (Batas ' + esc(res.settings.BatasTerlambat) + ')</p><p class="text-2xl font-bold mono mt-1">' + esc(tr && tr.JamMasuk ? tr.JamMasuk : '--:--:--') + '</p></div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Jam Pulang (Jadwal ' + esc(res.settings.JamPulang) + ')</p><p class="text-2xl font-bold mono mt-1">' + esc(tr && tr.JamPulang ? tr.JamPulang : '--:--:--') + '</p></div>' +
+        '</div>' +
+
+        '<div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">' +
+          [['Total Hadir', s.totalHadir], ['Tepat Waktu', s.tepatWaktu], ['Terlambat', s.terlambat], ['Izin Disetujui', s.izin], ['Sakit', s.sakit]].map(([k, v]) =>
+            '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-[11px] text-slate-500">' + esc(k) + '</p><p class="text-xl font-bold mono mt-1">' + esc(v || 0) + '</p></div>'
+          ).join('') +
+        '</div>' +
+
+        '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto">' +
+          '<div class="px-4 py-3 border-b flex items-center justify-between"><span class="font-semibold text-xs text-slate-700">Riwayat Absensi Terbaru</span><button onclick="openTab(\'riwayat\')" class="text-xs text-sky-700 font-semibold hover:underline">Lihat Semua</button></div>' +
+          '<table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Tanggal</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th></tr></thead><tbody>' +
+          (res.recent && res.recent.length ? res.recent.map((r) =>
+            '<tr class="border-b border-slate-100"><td class="p-3 mono">' + esc(String(r.Tanggal).slice(0, 10)) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td></tr>'
+          ).join('') : '<tr><td colspan="4" class="p-6 text-center text-slate-500">Belum ada riwayat absensi.</td></tr>') +
+          '</tbody></table>' +
+        '</div>';
+    }
+
+    async function renderGuruQrCard() {
+      document.getElementById('pageTitle').textContent = 'QR Code Pribadi Saya';
+      const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Menyiapkan kartu QR Code Anda...</p>';
+      const res = await api('getUserProfile');
+      const p = (res && res.profile) || {};
+      const qrValue = String(p.qrValue || p.GuruID || STATE.user.guruId || '').trim().toUpperCase();
+
+      box.innerHTML =
+        '<div class="print-card max-w-sm mx-auto bg-white border border-slate-200 rounded-2xl p-7 text-center shadow-sm">' +
+          '<p class="text-[11px] font-bold uppercase tracking-wider text-sky-700">Kartu Absensi Guru</p>' +
+          '<h3 class="text-lg font-bold text-slate-900 mt-1">' + esc(p.Nama || STATE.user.nama || STATE.user.username) + '</h3>' +
+          '<p class="text-xs text-slate-500 mt-0.5">' + esc(p.Mapel || p.Jabatan || 'Tenaga Pendidik') + '</p>' +
+          '<div id="myQrCanvas" class="qr-box flex justify-center bg-white p-4 rounded-xl border border-slate-200 my-5"></div>' +
+          '<p class="mono text-sm font-bold bg-slate-100 px-3 py-1.5 rounded-lg inline-block text-slate-900">' + esc(qrValue) + '</p>' +
+          (p.NIP ? '<p class="mono text-xs text-slate-500 mt-2">NIP/NUPTK: ' + esc(p.NIP) + '</p>' : '') +
+          '<p class="text-[11px] text-slate-500 mt-4 leading-relaxed">QR Code ini <strong>permanen</strong> (tidak berubah). Tunjukkan ke scanner sekolah saat datang dan pulang.</p>' +
+          '<div class="no-print flex gap-2 mt-5">' +
+            '<button onclick="downloadQrImage(\'myQrCanvas\', \'QR-' + esc(qrValue) + '.png\')" class="flex-1 py-2 text-xs font-semibold border border-slate-300 hover:bg-slate-50 rounded-lg">Unduh PNG</button>' +
+            '<button onclick="window.print()" class="flex-1 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Cetak Kartu</button>' +
+          '</div>' +
+        '</div>';
+
+      new QRCode(document.getElementById('myQrCanvas'), {
+        text: qrValue,
+        width: 210,
+        height: 210,
+        correctLevel: QRCode.CorrectLevel.H,
+      });
+    }
+
+    function renderScanGuru() {
+      document.getElementById('pageTitle').textContent = 'Absensi Mandiri (Masuk / Pulang)';
+      const box = document.getElementById('contentArea');
+      const myCode = String(STATE.user.qrValue || STATE.user.guruId || '').trim().toUpperCase();
+      box.innerHTML =
+        '<div class="max-w-md mx-auto bg-white border border-slate-200 rounded-2xl p-6 space-y-4">' +
+          '<div class="grid grid-cols-2 gap-2"><button id="mIn" class="py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Absensi Masuk</button><button id="mOut" class="py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg">Absensi Pulang</button></div>' +
+          '<button id="quickSelfBtn" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg">Catat Menggunakan QR Saya (' + esc(myCode) + ')</button>' +
+          '<div class="text-center text-[11px] text-slate-400">— atau scan melalui kamera —</div>' +
+          '<div id="reader" class="w-full rounded-xl overflow-hidden bg-slate-900 min-h-[12px]"></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
+            '<label class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg text-center cursor-pointer">Foto QR (Kamera HP)<input id="gFileInput" type="file" accept="image/*" capture="environment" class="hidden" /></label>' +
+            '<button id="camBtn" class="py-2.5 px-3 bg-sky-600 text-white text-xs font-semibold rounded-lg">Live Webcam</button>' +
+          '</div>' +
+          '<div class="flex gap-2 pt-2 border-t"><input id="manualTok" placeholder="Input ID / Kode QR Manual" value="' + esc(myCode) + '" class="flex-1 px-3 py-2 text-xs mono border rounded-lg" /><button id="sendTok" class="px-3.5 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg">Kirim</button></div>' +
+          '<p id="scanRes" class="hidden text-xs p-3 rounded-lg border"></p>' +
+        '</div>';
+      let mode = 'MASUK';
+      const mIn = document.getElementById('mIn'), mOut = document.getElementById('mOut');
+      mIn.onclick = () => { mode = 'MASUK'; mIn.className = 'py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg'; mOut.className = 'py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg'; };
+      mOut.onclick = () => { mode = 'PULANG'; mOut.className = 'py-2 text-xs font-semibold bg-sky-600 text-white rounded-lg'; mIn.className = 'py-2 text-xs font-semibold bg-slate-100 text-slate-700 rounded-lg'; };
+
+      const submitToken = (tok) => {
+        const resEl = document.getElementById('scanRes');
+        resEl.className = 'text-xs p-3 rounded-lg border bg-slate-50'; resEl.textContent = 'Memvalidasi lokasi & QR Code...'; resEl.classList.remove('hidden');
+        const send = async (lat, lng) => {
+          const r = await api('processAbsensi', { actionType: mode, qrToken: tok, lat, lng, deviceInfo: navigator.userAgent.slice(0, 60) });
+          resEl.className = 'text-xs p-3 rounded-lg border ' + (r.success ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900');
+          resEl.textContent = r.message + (r.timestamp ? ' (' + r.timestamp + ' WITA)' : '');
+          showToast(r.message, !r.success);
+        };
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition((p) => send(p.coords.latitude, p.coords.longitude), () => send(0, 0), { timeout: 6000 });
+        } else { send(0, 0); }
+      };
+
+      document.getElementById('quickSelfBtn').onclick = () => submitToken(myCode);
+      document.getElementById('sendTok').onclick = () => { const v = document.getElementById('manualTok').value.trim(); if (v) submitToken(v); };
+      document.getElementById('gFileInput').onchange = function () { scanQrFromFile(this, submitToken); };
+      document.getElementById('camBtn').onclick = () => {
+        if (!window.Html5Qrcode) { showToast('Scanner library belum termuat.', true); return; }
+        STATE.scanner = new Html5Qrcode('reader');
+        STATE.scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, (decoded) => { stopScanner(); submitToken(decoded); }, () => {})
+          .catch(() => showToast('Live webcam diblokir sandbox Google Apps Script. Gunakan Foto QR (Kamera HP) atau tombol hijau di atas.', true));
+      };
+    }
+
+    async function renderRiwayatGuru() {
+      document.getElementById('pageTitle').textContent = 'Riwayat Absensi Pribadi';
+      const box = document.getElementById('contentArea');
+      const res = await api('getRiwayatAbsensi', {});
+      const rows = (res && res.data) || [];
+      box.innerHTML = '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Tanggal</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th><th class="p-3">Telat</th></tr></thead><tbody>' +
+        (rows.length ? rows.map((r) => '<tr class="border-b border-slate-100"><td class="p-3 mono">' + esc(String(r.Tanggal).slice(0, 10)) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td><td class="p-3 mono">' + esc(r.Keterlambatan || 0) + ' m</td></tr>').join('') : '<tr><td colspan="5" class="p-6 text-center text-slate-500">Belum ada riwayat.</td></tr>') +
+        '</tbody></table></div>';
+    }
+
+    async function renderIzinGuru() {
+      document.getElementById('pageTitle').textContent = 'Pengajuan Izin & Sakit';
+      const box = document.getElementById('contentArea');
+      const today = new Date().toISOString().slice(0, 10);
+      const res = await api('getIzin');
+      const rows = (res && res.data) || [];
+      box.innerHTML =
+        '<form id="izinForm" class="bg-white border border-slate-200 rounded-xl p-5 max-w-lg mb-5 space-y-3">' +
+          '<select name="jenisIzin" class="w-full px-3 py-2 text-xs border rounded-lg"><option>Sakit</option><option>Izin pribadi</option><option>Dinas luar</option><option>Cuti</option><option>Keperluan lainnya</option></select>' +
+          '<div class="grid grid-cols-2 gap-2"><input name="tanggalMulai" type="date" value="' + today + '" required class="px-3 py-2 text-xs border rounded-lg" /><input name="tanggalSelesai" type="date" value="' + today + '" required class="px-3 py-2 text-xs border rounded-lg" /></div>' +
+          '<textarea name="keterangan" required rows="2" placeholder="Alasan izin..." class="w-full px-3 py-2 text-xs border rounded-lg"></textarea>' +
+          '<button type="submit" class="w-full py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg">Kirim Pengajuan</button>' +
+        '</form>' +
+        (rows.length ? rows.map((i) => '<div class="bg-white border border-slate-200 rounded-xl p-4 mb-2 text-xs"><p class="font-bold">' + esc(i.JenisIzin) + ' · ' + statusBadgeHtml(i.StatusPersetujuan) + '</p><p class="mono text-slate-500 mt-1">' + esc(String(i.TanggalMulai).slice(0, 10)) + ' s.d. ' + esc(String(i.TanggalSelesai).slice(0, 10)) + '</p><p class="mt-1">' + esc(i.Keterangan) + '</p></div>').join('') : '<p class="text-xs text-slate-500">Belum ada riwayat pengajuan izin.</p>');
+      document.getElementById('izinForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const r = await api('submitIzin', Object.fromEntries(new FormData(e.target).entries()));
+        showToast(r.message, !r.success);
+        renderIzinGuru();
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,467 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Trusted administrator access entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "SchoolConfig": {
+      "title": "SchoolConfig",
+      "description": "School schedule, GPS geofence, QR token TTL, and linked Google Spreadsheet metadata.",
+      "type": "object",
+      "properties": {
+        "configId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "namaSekolah": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "alamatSekolah": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "jamMasuk": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "batasTerlambat": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "jamPulang": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "zonaWaktu": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "masaBerlakuQR": {
+          "type": "number"
+        },
+        "validasiGPS": {
+          "type": "boolean"
+        },
+        "schoolLat": {
+          "type": "number"
+        },
+        "schoolLng": {
+          "type": "number"
+        },
+        "radiusSekolah": {
+          "type": "number"
+        },
+        "verifikasiPerangkat": {
+          "type": "boolean"
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "spreadsheetUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "configId",
+        "namaSekolah",
+        "jamMasuk",
+        "batasTerlambat",
+        "jamPulang",
+        "zonaWaktu",
+        "masaBerlakuQR",
+        "validasiGPS",
+        "schoolLat",
+        "schoolLng",
+        "radiusSekolah",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Teacher identity and contact record (contains PII; isolated to admin or matching verified email owner).",
+      "type": "object",
+      "properties": {
+        "guruId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "nama": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "jenisKelamin": {
+          "type": "string",
+          "enum": ["Laki-laki", "Perempuan"]
+        },
+        "jabatan": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "mapel": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "noHp": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "alamat": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "status": {
+          "type": "string",
+          "enum": ["AKTIF", "NONAKTIF"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["guruId", "nama", "jenisKelamin", "jabatan", "mapel", "status", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily teacher check-in and check-out record with GPS distance and lateness minutes.",
+      "type": "object",
+      "properties": {
+        "absensiId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "guruId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nama": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "jamMasuk": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "jamPulang": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "statusMasuk": {
+          "type": "string",
+          "enum": ["TEPAT_WAKTU", "TERLAMBAT", "IZIN", "SAKIT", "DINAS_LUAR", "CUTI", "TIDAK_HADIR"]
+        },
+        "statusPulang": {
+          "type": "string",
+          "enum": ["BELUM_PULANG", "PULANG", "PULANG_CEPAT", "-"]
+        },
+        "keterlambatan": {
+          "type": "number"
+        },
+        "lokasiMasuk": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "lokasiPulang": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "deviceInfo": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "keterangan": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "absensiId",
+        "tanggal",
+        "guruId",
+        "nama",
+        "ownerUid",
+        "jamMasuk",
+        "jamPulang",
+        "statusMasuk",
+        "statusPulang",
+        "keterlambatan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Teacher leave/sick/duty request requiring admin approval.",
+      "type": "object",
+      "properties": {
+        "izinId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guruId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "namaGuru": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "tanggalMulai": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "tanggalSelesai": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "jenisIzin": {
+          "type": "string",
+          "enum": ["Sakit", "Izin pribadi", "Dinas luar", "Cuti", "Keperluan lainnya"]
+        },
+        "keterangan": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lampiranNama": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "statusPersetujuan": {
+          "type": "string",
+          "enum": ["MENUNGGU", "DISETUJUI", "DITOLAK"]
+        },
+        "catatanAdmin": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "izinId",
+        "guruId",
+        "namaGuru",
+        "ownerUid",
+        "tanggalMulai",
+        "tanggalSelesai",
+        "jenisIzin",
+        "keterangan",
+        "statusPersetujuan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QrToken": {
+      "title": "QrToken",
+      "description": "Hashed dynamic school location QR token with expiry metadata.",
+      "type": "object",
+      "properties": {
+        "tokenId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tokenHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "expiresAtIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["AKTIF", "KEDALUWARSA", "DICABUT"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["tokenId", "tokenHash", "expiresAtIso", "status", "createdByUid", "createdAt"]
+    },
+    "Holiday": {
+      "title": "Holiday",
+      "description": "School holiday calendar entry.",
+      "type": "object",
+      "properties": {
+        "liburId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tanggal": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "namaLibur": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "keterangan": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["liburId", "tanggal", "namaLibur", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only security and administration activity log.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "userName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "aktivitas": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "keterangan": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "ipInfo": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["logId", "actorUid", "userName", "aktivitas", "keterangan", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted administrator membership list keyed by Firebase Auth UID."
+    },
+    "/schoolConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SchoolConfig" },
+      "description": "Singleton school schedule, GPS radius, QR TTL, and Google Spreadsheet link."
+    },
+    "/teachers/{guruId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Teacher profiles and contact info (PII restricted to admin or owner)."
+    },
+    "/attendance/{absensiId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance records restricted to admin or record owner."
+    },
+    "/leaveRequests/{izinId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Teacher leave requests restricted to admin or requester."
+    },
+    "/qrTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/QrToken" },
+      "description": "Dynamic hashed QR location tokens issued by admin."
+    },
+    "/holidays/{liburId}": {
+      "schema": { "$ref": "#/entities/Holiday" },
+      "description": "School holiday calendar entries."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only audit trail readable only by administrators."
+    }
+  }
+}

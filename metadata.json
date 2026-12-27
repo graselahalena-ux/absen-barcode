@@ -1,0 +1,6 @@
+{
+  "name": "AbsensiQR Sekolah",
+  "description": "Sistem informasi absensi guru berbasis QR Code dinamis dengan validasi GPS, manajemen izin, laporan kehadiran, dan paket backend Google Apps Script siap deploy.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

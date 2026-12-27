@@ -1,0 +1,346 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Hardened Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeStr(val) {
+      return val is string && val.size() == 5 && val.matches('^\\d{2}:\\d{2}$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'suprisma.jacob36@guru.smp.belajar.id' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // === Entity Validation Blueprints (called on BOTH create and update) ===
+    function isValidAdminMember(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidString(data.email, 3, 180) &&
+        data.role == 'ADMIN' &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSchoolConfig(data, configId) {
+      return data.keys().hasAll([
+          'configId', 'namaSekolah', 'jamMasuk', 'batasTerlambat', 'jamPulang',
+          'zonaWaktu', 'masaBerlakuQR', 'validasiGPS', 'schoolLat', 'schoolLng',
+          'radiusSekolah', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'configId', 'namaSekolah', 'alamatSekolah', 'jamMasuk', 'batasTerlambat',
+          'jamPulang', 'zonaWaktu', 'masaBerlakuQR', 'validasiGPS', 'schoolLat',
+          'schoolLng', 'radiusSekolah', 'verifikasiPerangkat', 'spreadsheetId',
+          'spreadsheetUrl', 'updatedByUid', 'updatedAt'
+        ]) &&
+        data.configId == configId &&
+        isValidString(data.namaSekolah, 1, 160) &&
+        (!('alamatSekolah' in data) || isValidString(data.alamatSekolah, 0, 300)) &&
+        isValidTimeStr(data.jamMasuk) &&
+        isValidTimeStr(data.batasTerlambat) &&
+        isValidTimeStr(data.jamPulang) &&
+        isValidString(data.zonaWaktu, 1, 40) &&
+        data.masaBerlakuQR is number && data.masaBerlakuQR >= 15 && data.masaBerlakuQR <= 600 &&
+        data.validasiGPS is bool &&
+        data.schoolLat is number && data.schoolLat >= -90 && data.schoolLat <= 90 &&
+        data.schoolLng is number && data.schoolLng >= -180 && data.schoolLng <= 180 &&
+        data.radiusSekolah is number && data.radiusSekolah >= 10 && data.radiusSekolah <= 5000 &&
+        (!('verifikasiPerangkat' in data) || data.verifikasiPerangkat is bool) &&
+        (!('spreadsheetId' in data) || isValidString(data.spreadsheetId, 0, 128)) &&
+        (!('spreadsheetUrl' in data) || isValidString(data.spreadsheetUrl, 0, 300)) &&
+        data.updatedByUid == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacher(data, guruId) {
+      return data.keys().hasAll(['guruId', 'nama', 'jenisKelamin', 'jabatan', 'mapel', 'status', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'guruId', 'nip', 'nama', 'jenisKelamin', 'jabatan', 'mapel',
+          'noHp', 'email', 'alamat', 'status', 'updatedAt'
+        ]) &&
+        data.guruId == guruId &&
+        isValidId(data.guruId) &&
+        (!('nip' in data) || isValidString(data.nip, 0, 40)) &&
+        isValidString(data.nama, 1, 140) &&
+        data.jenisKelamin in ['Laki-laki', 'Perempuan'] &&
+        isValidString(data.jabatan, 1, 100) &&
+        isValidString(data.mapel, 1, 100) &&
+        (!('noHp' in data) || isValidString(data.noHp, 0, 32)) &&
+        (!('email' in data) || isValidString(data.email, 0, 180)) &&
+        (!('alamat' in data) || isValidString(data.alamat, 0, 260)) &&
+        data.status in ['AKTIF', 'NONAKTIF'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendance(data, absensiId) {
+      return data.keys().hasAll([
+          'absensiId', 'tanggal', 'guruId', 'nama', 'ownerUid', 'jamMasuk',
+          'jamPulang', 'statusMasuk', 'statusPulang', 'keterlambatan', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'absensiId', 'tanggal', 'guruId', 'nama', 'ownerUid', 'jamMasuk',
+          'jamPulang', 'statusMasuk', 'statusPulang', 'keterlambatan', 'lokasiMasuk',
+          'lokasiPulang', 'deviceInfo', 'keterangan', 'createdAt', 'updatedAt'
+        ]) &&
+        data.absensiId == absensiId &&
+        isValidId(data.absensiId) &&
+        isValidDateStr(data.tanggal) &&
+        isValidId(data.guruId) &&
+        isValidString(data.nama, 1, 140) &&
+        isValidString(data.ownerUid, 1, 128) &&
+        isValidString(data.jamMasuk, 0, 16) &&
+        isValidString(data.jamPulang, 0, 16) &&
+        data.statusMasuk in ['TEPAT_WAKTU', 'TERLAMBAT', 'IZIN', 'SAKIT', 'DINAS_LUAR', 'CUTI', 'TIDAK_HADIR'] &&
+        data.statusPulang in ['BELUM_PULANG', 'PULANG', 'PULANG_CEPAT', '-'] &&
+        data.keterlambatan is number && data.keterlambatan >= 0 && data.keterlambatan <= 1440 &&
+        (!('lokasiMasuk' in data) || isValidString(data.lokasiMasuk, 0, 160)) &&
+        (!('lokasiPulang' in data) || isValidString(data.lokasiPulang, 0, 160)) &&
+        (!('deviceInfo' in data) || isValidString(data.deviceInfo, 0, 160)) &&
+        (!('keterangan' in data) || isValidString(data.keterangan, 0, 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaveRequest(data, izinId) {
+      return data.keys().hasAll([
+          'izinId', 'guruId', 'namaGuru', 'ownerUid', 'tanggalMulai', 'tanggalSelesai',
+          'jenisIzin', 'keterangan', 'statusPersetujuan', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'izinId', 'guruId', 'namaGuru', 'ownerUid', 'tanggalMulai', 'tanggalSelesai',
+          'jenisIzin', 'keterangan', 'lampiranNama', 'statusPersetujuan', 'catatanAdmin',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.izinId == izinId &&
+        isValidId(data.izinId) &&
+        isValidId(data.guruId) &&
+        isValidString(data.namaGuru, 1, 140) &&
+        isValidString(data.ownerUid, 1, 128) &&
+        isValidDateStr(data.tanggalMulai) &&
+        isValidDateStr(data.tanggalSelesai) &&
+        data.jenisIzin in ['Sakit', 'Izin pribadi', 'Dinas luar', 'Cuti', 'Keperluan lainnya'] &&
+        isValidString(data.keterangan, 1, 500) &&
+        (!('lampiranNama' in data) || isValidString(data.lampiranNama, 0, 160)) &&
+        data.statusPersetujuan in ['MENUNGGU', 'DISETUJUI', 'DITOLAK'] &&
+        (!('catatanAdmin' in data) || isValidString(data.catatanAdmin, 0, 400)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidQrToken(data, tokenId) {
+      return data.keys().hasAll(['tokenId', 'tokenHash', 'expiresAtIso', 'status', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['tokenId', 'tokenHash', 'expiresAtIso', 'status', 'createdByUid', 'createdAt']) &&
+        data.tokenId == tokenId &&
+        isValidId(data.tokenId) &&
+        isValidString(data.tokenHash, 16, 128) &&
+        isValidString(data.expiresAtIso, 10, 40) &&
+        data.status in ['AKTIF', 'KEDALUWARSA', 'DICABUT'] &&
+        isValidString(data.createdByUid, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidHoliday(data, liburId) {
+      return data.keys().hasAll(['liburId', 'tanggal', 'namaLibur', 'createdAt']) &&
+        data.keys().hasOnly(['liburId', 'tanggal', 'namaLibur', 'keterangan', 'createdAt']) &&
+        data.liburId == liburId &&
+        isValidId(data.liburId) &&
+        isValidDateStr(data.tanggal) &&
+        isValidString(data.namaLibur, 1, 140) &&
+        (!('keterangan' in data) || isValidString(data.keterangan, 0, 240)) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll(['logId', 'actorUid', 'userName', 'aktivitas', 'keterangan', 'createdAt']) &&
+        data.keys().hasOnly(['logId', 'actorUid', 'userName', 'aktivitas', 'keterangan', 'ipInfo', 'createdAt']) &&
+        data.logId == logId &&
+        isValidId(data.logId) &&
+        data.actorUid == request.auth.uid &&
+        isValidString(data.userName, 1, 140) &&
+        isValidString(data.aktivitas, 1, 100) &&
+        isValidString(data.keterangan, 0, 400) &&
+        (!('ipInfo' in data) || isValidString(data.ipInfo, 0, 80)) &&
+        data.createdAt is timestamp;
+    }
+
+    // === Collections ===
+
+    // Trusted Admin Registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerified() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminMember(incoming(), uid) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // School Config (schedule, GPS radius, QR TTL, spreadsheet URL)
+    match /schoolConfig/{configId} {
+      allow get: if isValidId(configId) && isVerified();
+      allow list: if isAdmin();
+      allow create: if isValidId(configId) && isAdmin() && isValidSchoolConfig(incoming(), configId) && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidSchoolConfig(incoming(), configId) &&
+        incoming().configId == existing().configId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaSekolah', 'alamatSekolah', 'jamMasuk', 'batasTerlambat', 'jamPulang',
+          'zonaWaktu', 'masaBerlakuQR', 'validasiGPS', 'schoolLat', 'schoolLng',
+          'radiusSekolah', 'verifikasiPerangkat', 'spreadsheetId', 'spreadsheetUrl',
+          'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Teachers (PII isolated to admin or matching verified email)
+    match /teachers/{guruId} {
+      allow get: if isValidId(guruId) && isVerified() && (isAdmin() || existing().email == request.auth.token.email);
+      allow list: if isAdmin();
+      allow create: if isValidId(guruId) && isAdmin() && isValidTeacher(incoming(), guruId) && incoming().updatedAt == request.time;
+      allow update: if isValidId(guruId) && isAdmin() && isValidTeacher(incoming(), guruId) &&
+        incoming().guruId == existing().guruId &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nip', 'nama', 'jenisKelamin', 'jabatan', 'mapel',
+          'noHp', 'email', 'alamat', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(guruId) && isAdmin();
+    }
+
+    // Attendance records (scoped strictly to ownerUid or admin)
+    match /attendance/{absensiId} {
+      allow get: if isValidId(absensiId) && isVerified() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(absensiId) && isVerified() && isValidAttendance(incoming(), absensiId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().ownerUid == request.auth.uid &&
+            incoming().statusMasuk in ['TEPAT_WAKTU', 'TERLAMBAT'] &&
+            incoming().jamPulang == '' &&
+            incoming().statusPulang == 'BELUM_PULANG'
+          )
+        );
+      allow update: if isValidId(absensiId) && isVerified() && isValidAttendance(incoming(), absensiId) &&
+        incoming().absensiId == existing().absensiId &&
+        incoming().guruId == existing().guruId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            existing().jamPulang == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['jamPulang', 'statusPulang', 'lokasiPulang', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(absensiId) && isAdmin();
+    }
+
+    // Leave requests (owner creates MENUNGGU; admin approves/rejects; terminal states locked for non-admin)
+    match /leaveRequests/{izinId} {
+      allow get: if isValidId(izinId) && isVerified() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerified() && (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      allow create: if isValidId(izinId) && isVerified() && isValidLeaveRequest(incoming(), izinId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && incoming().statusPersetujuan == 'MENUNGGU')
+        );
+      allow update: if isValidId(izinId) && isVerified() && isValidLeaveRequest(incoming(), izinId) &&
+        incoming().izinId == existing().izinId &&
+        incoming().guruId == existing().guruId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            existing().statusPersetujuan == 'MENUNGGU' &&
+            incoming().statusPersetujuan == 'MENUNGGU' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'tanggalMulai', 'tanggalSelesai', 'jenisIzin', 'keterangan', 'lampiranNama', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(izinId) && isAdmin();
+    }
+
+    // Dynamic QR tokens (issued by admin; verified users can read single token to validate)
+    match /qrTokens/{tokenId} {
+      allow get: if isValidId(tokenId) && isVerified();
+      allow list: if isAdmin();
+      allow create: if isValidId(tokenId) && isAdmin() && isValidQrToken(incoming(), tokenId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(tokenId) && isAdmin() && isValidQrToken(incoming(), tokenId) &&
+        incoming().tokenId == existing().tokenId &&
+        incoming().tokenHash == existing().tokenHash &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(tokenId) && isAdmin();
+    }
+
+    // Holidays
+    match /holidays/{liburId} {
+      allow get: if isValidId(liburId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(liburId) && isAdmin() && isValidHoliday(incoming(), liburId) && incoming().createdAt == request.time;
+      allow update: if isValidId(liburId) && isAdmin() && isValidHoliday(incoming(), liburId) &&
+        incoming().liburId == existing().liburId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['tanggal', 'namaLibur', 'keterangan']);
+      allow delete: if isValidId(liburId) && isAdmin();
+    }
+
+    // Append-only Audit Logs (no update or delete allowed)
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming(), logId) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
