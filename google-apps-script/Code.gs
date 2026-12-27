@@ -9,10 +9,36 @@ const CONFIG = {
   SESSION_TTL_HOURS: 24,
 };
 
+function buildHealthReport() {
+  const ss = getSpreadsheet();
+  const sheets = ss.getSheets().map((s) => s.getName());
+  const guruSheet = ss.getSheetByName('GURU');
+  const absSheet = ss.getSheetByName('ABSENSI');
+  const usersSheet = ss.getSheetByName('USERS');
+  return {
+    success: true,
+    app: 'AbsensiQR Backend',
+    tz: CONFIG.TIMEZONE,
+    school: CONFIG.SCHOOL_NAME,
+    spreadsheetName: ss.getName(),
+    spreadsheetId: ss.getId(),
+    sheetsCount: sheets.length,
+    sheets: sheets,
+    guruCount: guruSheet ? Math.max(0, guruSheet.getLastRow() - 1) : 0,
+    absensiCount: absSheet ? Math.max(0, absSheet.getLastRow() - 1) : 0,
+    usersCount: usersSheet ? Math.max(0, usersSheet.getLastRow() - 1) : 0,
+    schemaReady: Boolean(guruSheet && absSheet && usersSheet),
+  };
+}
+
 function doGet(e) {
-  // Jika dipanggil dengan parameter ?view=json untuk health check
+  // Jika dipanggil dengan parameter ?health=1 untuk health check koneksi Spreadsheet
   if (e && e.parameter && e.parameter.health === '1') {
-    return jsonResponse({ success: true, app: 'AbsensiQR Backend', tz: CONFIG.TIMEZONE });
+    try {
+      return jsonResponse(buildHealthReport());
+    } catch (err) {
+      return jsonResponse({ success: false, message: 'Gagal terhubung ke Google Spreadsheet: ' + (err.message || String(err)) });
+    }
   }
   return HtmlService.createTemplateFromFile('Index')
     .evaluate()
@@ -27,7 +53,8 @@ function include(filename) {
 
 function doPost(e) {
   try {
-    const body = JSON.parse((e.postData && e.postData.contents) || '{}');
+    const raw = (e && e.postData && e.postData.contents) || '{}';
+    const body = JSON.parse(raw);
     return jsonResponse(apiDispatch(body.action, body.token, body.payload || {}));
   } catch (err) {
     return jsonResponse({ success: false, message: err.message || String(err) });
@@ -44,7 +71,7 @@ function apiDispatch(action, token, payload) {
     const data = payload || {};
 
     if (act === 'health') {
-      return { success: true, app: 'AbsensiQR Backend', tz: CONFIG.TIMEZONE, school: CONFIG.SCHOOL_NAME };
+      return buildHealthReport();
     }
     if (act === 'getWebAppUrl') {
       return { success: true, url: ScriptApp.getService().getUrl() || '' };

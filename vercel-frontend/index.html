@@ -28,7 +28,7 @@
         Tempelkan URL Deployment Web App Google Apps Script Anda (<span class="mono">https://script.google.com/macros/s/.../exec</span>). Data absensi tetap tersimpan di Google Spreadsheet Anda.
       </p>
       <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full mt-3 px-3.5 py-2.5 text-xs mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500" />
-      <p id="apiTestMsg" class="hidden mt-2 text-xs"></p>
+      <p id="apiTestMsg" class="hidden mt-2 text-xs leading-relaxed"></p>
       <div class="flex gap-2 mt-4">
         <button type="button" onclick="saveApiUrl()" class="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg">Simpan &amp; Uji Koneksi</button>
         <button type="button" onclick="closeApiConfigModal()" class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Tutup</button>
@@ -157,9 +157,9 @@
         <nav id="navMenu" class="space-y-1 text-sm"></nav>
       </div>
       <div class="pt-4 mt-4 border-t border-white/10 space-y-2">
-        <a id="openDirectLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden block text-center text-xs text-sky-300 hover:text-white underline py-1">
-          Buka di Tab Baru (Kamera/GPS)
-        </a>
+        <button type="button" onclick="openApiConfigModal()" class="w-full py-1.5 text-[11px] font-medium text-sky-300 hover:text-white underline">
+          Pengaturan URL Spreadsheet API
+        </button>
         <button id="logoutBtn" onclick="logout()" class="w-full py-2 text-xs font-semibold bg-white/10 hover:bg-white/20 rounded-lg text-white">
           Keluar
         </button>
@@ -231,17 +231,19 @@
         return;
       }
       msgEl.className = 'mt-2 text-xs text-sky-700';
-      msgEl.textContent = 'Menguji koneksi ke Google Apps Script...';
+      msgEl.textContent = 'Menguji koneksi langsung ke Google Spreadsheet...';
       msgEl.classList.remove('hidden');
       localStorage.setItem('gas_api_url', val);
       const res = await api('health');
       if (res && res.success) {
-        msgEl.className = 'mt-2 text-xs text-emerald-700 font-semibold';
-        msgEl.textContent = 'Berhasil terhubung ke ' + (res.school || 'Google Spreadsheet') + '!';
-        showToast('Terhubung ke Google Apps Script!', false);
-        setTimeout(() => closeApiConfigModal(), 900);
+        msgEl.className = 'mt-2 text-xs text-emerald-700 font-semibold leading-relaxed';
+        msgEl.textContent = res.spreadsheetName
+          ? 'Terhubung ke "' + res.spreadsheetName + '" (' + (res.sheetsCount || 0) + ' sheet, ' + (res.guruCount || 0) + ' guru, ' + (res.absensiCount || 0) + ' absensi)!'
+          : 'Terhubung ke backend (' + (res.school || 'Apps Script') + ')! Perbarui Code.gs untuk detail sheet.';
+        showToast('Terhubung ke Google Spreadsheet!', false);
+        setTimeout(() => closeApiConfigModal(), 1200);
       } else {
-        msgEl.className = 'mt-2 text-xs text-rose-700';
+        msgEl.className = 'mt-2 text-xs text-rose-700 leading-relaxed';
         msgEl.textContent = (res && res.message) || 'Gagal terhubung. Pastikan deploy Web App diatur "Who has access: Anyone".';
       }
     }
@@ -272,7 +274,7 @@
         try {
           res = JSON.parse(text);
         } catch (e) {
-          return { success: false, message: 'Respons server bukan JSON. Pastikan URL berakhir /exec & akses diatur Anyone.' };
+          return { success: false, message: 'Respons server bukan JSON (status ' + resp.status + '). Pastikan URL berakhir /exec & akses diatur Anyone.' };
         }
         if (res && res.code === 401) { logout(true); }
         return res;
@@ -556,10 +558,24 @@
       document.getElementById('pageTitle').textContent = 'Dashboard Administrator';
       const box = document.getElementById('contentArea');
       box.innerHTML = '<p class="text-sm text-slate-500">Memuat data dari Google Spreadsheet...</p>';
-      const res = await api('getDashboardData');
-      if (!res.success) { box.innerHTML = '<p class="text-sm text-rose-600">' + esc(res.message) + '</p>'; return; }
+      const [res, health] = await Promise.all([api('getDashboardData'), api('health')]);
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal memuat data dari Google Spreadsheet</p><p class="mt-1">' + esc((res && res.message) || 'Tidak ada respons server.') + '</p></div>';
+        return;
+      }
       const s = res.summary;
+      const healthBanner = health && health.success
+        ? '<div class="mb-5 px-4 py-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-900 text-xs flex flex-wrap items-center justify-between gap-2">' +
+            '<span><strong>Terhubung ke Google Spreadsheet:</strong> ' + esc(health.spreadsheetName || 'DB_ABSENSI_GURU') +
+            ' · <span class="mono">' + esc(health.sheetsCount || 0) + ' sheet · ' + esc(health.guruCount || 0) + ' guru · ' + esc(health.absensiCount || 0) + ' absensi</span></span>' +
+            '<button onclick="renderDashboard()" class="font-semibold underline shrink-0">Cek Ulang</button>' +
+          '</div>'
+        : '<div class="mb-5 px-4 py-3 rounded-xl border bg-amber-50 border-amber-200 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-2">' +
+            '<span><strong>Peringatan Koneksi Spreadsheet:</strong> ' + esc((health && health.message) || 'Belum dapat memverifikasi health check (pastikan Code.gs sudah diperbarui).') + '</span>' +
+            '<button onclick="renderDashboard()" class="font-semibold underline shrink-0">Cek Ulang</button>' +
+          '</div>';
       box.innerHTML =
+        healthBanner +
         '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">' +
           [['Total Guru Aktif', s.totalGuru], ['Hadir Hari Ini', s.hadir], ['Terlambat', s.terlambat], ['Sudah Pulang', s.pulang], ['Izin / Dinas', s.izin], ['Sakit', s.sakit], ['Belum Hadir', s.tidakHadir]].map(([k, v]) =>
             '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">' + esc(k) + '</p><p class="text-2xl font-bold mono mt-1">' + esc(v) + '</p></div>'
@@ -568,6 +584,7 @@
         '<div class="flex flex-wrap gap-2 mb-5">' +
           '<button onclick="openTab(\'kioskScan\')" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-lg">Buka Scan Absensi Sekolah</button>' +
           '<button onclick="openTab(\'qrGuru\')" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">Lihat Semua QR Code Guru</button>' +
+          '<button onclick="openTab(\'guru\')" class="px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg">Kelola Data Guru (CRUD)</button>' +
         '</div>' +
         '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><div class="px-4 py-3 border-b font-semibold text-xs text-slate-700">Absensi Terbaru (' + esc(res.tanggal) + ')</div><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Nama Guru</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th></tr></thead><tbody>' +
         (res.recent.length ? res.recent.map((r) => '<tr class="border-b border-slate-100"><td class="p-3 font-medium">' + esc(r.Nama) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td></tr>').join('') : '<tr><td colspan="4" class="p-6 text-center text-slate-500">Belum ada absensi hari ini.</td></tr>') +
@@ -715,54 +732,129 @@
     }
 
     async function renderGuru() {
-      document.getElementById('pageTitle').textContent = 'Data Guru';
+      document.getElementById('pageTitle').textContent = 'Data Guru (CRUD Google Spreadsheet)';
       const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat data guru dari Google Spreadsheet...</p>';
       const res = await api('getGuru');
-      const rows = (res && res.data) || [];
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal mengambil data guru dari Google Spreadsheet</p><p class="mt-1">' + esc((res && res.message) || 'Koneksi gagal.') + '</p><button onclick="renderGuru()" class="mt-3 px-3 py-1.5 bg-rose-700 text-white rounded-lg font-semibold">Coba Lagi</button></div>';
+        return;
+      }
+      const rows = res.data || [];
+      window._guruRowsCache = rows;
+      let confirmDeleteId = '';
+
       box.innerHTML =
+        '<div id="guruCrudMsg" class="hidden mb-4 p-3 rounded-xl border text-xs"></div>' +
         '<form id="addGuruForm" class="bg-white border border-slate-200 rounded-xl p-4 mb-5 grid grid-cols-1 md:grid-cols-4 gap-2.5">' +
-          '<input name="nama" required placeholder="Nama Lengkap" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="nama" required placeholder="Nama Lengkap *" class="px-3 py-2 text-xs border rounded-lg" />' +
           '<input name="nip" placeholder="NIP / NUPTK" class="px-3 py-2 text-xs border rounded-lg" />' +
-          '<input name="mapel" required placeholder="Mata Pelajaran" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="mapel" required placeholder="Mata Pelajaran *" class="px-3 py-2 text-xs border rounded-lg" />' +
           '<input name="email" type="email" placeholder="Email (untuk username)" class="px-3 py-2 text-xs border rounded-lg" />' +
           '<input name="jabatan" placeholder="Jabatan" value="Guru Mata Pelajaran" class="px-3 py-2 text-xs border rounded-lg" />' +
+          '<input name="noHp" placeholder="No. HP (opsional)" class="px-3 py-2 text-xs border rounded-lg" />' +
           '<input name="username" placeholder="Username (opsional)" class="px-3 py-2 text-xs border rounded-lg" />' +
-          '<input name="password" placeholder="Password Awal (guru123)" class="px-3 py-2 text-xs border rounded-lg" />' +
-          '<button type="submit" class="bg-slate-900 text-white text-xs font-semibold rounded-lg py-2">+ Tambah Guru</button>' +
+          '<button id="addGuruBtn" type="submit" class="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg py-2">+ Tambah Guru</button>' +
         '</form>' +
-        '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">ID / QR</th><th class="p-3">Nama</th><th class="p-3">Mapel</th><th class="p-3">Email</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr></thead><tbody>' +
-        (rows.length ? rows.map((g) =>
-          '<tr class="border-b border-slate-100">' +
+        '<div id="editGuruBox" class="hidden bg-sky-50 border border-sky-200 rounded-xl p-4 mb-5"></div>' +
+        '<div class="flex flex-wrap items-center justify-between gap-2 mb-3">' +
+          '<input id="guruSearch" placeholder="Cari nama, NIP, atau ID guru..." class="w-full sm:w-72 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg" />' +
+          '<span class="text-xs text-slate-500">Total: <strong class="mono">' + rows.length + '</strong> guru</span>' +
+        '</div>' +
+        '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">ID / QR</th><th class="p-3">Nama</th><th class="p-3">Mapel</th><th class="p-3">Email</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr></thead><tbody id="guruTableBody"></tbody></table></div>';
+
+      const showMsg = (msg, isErr) => {
+        const el = document.getElementById('guruCrudMsg');
+        if (!el) return;
+        el.className = 'mb-4 p-3 rounded-xl border text-xs ' + (isErr ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      };
+
+      const renderRows = (q) => {
+        const query = String(q || '').trim().toLowerCase();
+        const filtered = rows.filter((g) => !query || g.Nama.toLowerCase().includes(query) || g.GuruID.toLowerCase().includes(query) || String(g.NIP || '').includes(query) || String(g.Mapel || '').toLowerCase().includes(query));
+        const tb = document.getElementById('guruTableBody');
+        if (!tb) return;
+        tb.innerHTML = filtered.length ? filtered.map((g) => {
+          const isConfirm = confirmDeleteId === g.GuruID;
+          const actions = isConfirm
+            ? '<button onclick="confirmDelGuru(\'' + esc(g.GuruID) + '\')" class="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-bold mr-1">Yakin Hapus</button><button onclick="cancelDelGuru()" class="px-2 py-1 bg-slate-200 text-slate-700 rounded text-[11px]">Batal</button>'
+            : '<button onclick="openEditGuru(\'' + esc(g.GuruID) + '\')" class="text-amber-700 font-semibold hover:underline mr-2.5">Edit</button><button onclick="openTab(\'qrGuru\')" class="text-sky-700 font-semibold hover:underline mr-2.5">QR</button><button onclick="askDelGuru(\'' + esc(g.GuruID) + '\')" class="text-rose-600 font-semibold hover:underline">Hapus</button>';
+          return '<tr class="border-b border-slate-100">' +
             '<td class="p-3 mono font-bold">' + esc(g.GuruID) + '</td>' +
             '<td class="p-3 font-medium">' + esc(g.Nama) + '</td>' +
             '<td class="p-3">' + esc(g.Mapel) + '</td>' +
             '<td class="p-3">' + esc(g.Email || '-') + '</td>' +
             '<td class="p-3">' + statusBadgeHtml(g.Status) + '</td>' +
-            '<td class="p-3 text-right whitespace-nowrap"><button onclick="openTab(\'qrGuru\')" class="text-sky-700 font-semibold hover:underline mr-3">Lihat QR</button><button onclick="delGuru(\'' + esc(g.GuruID) + '\')" class="text-rose-600 font-semibold hover:underline">Hapus</button></td>' +
-          '</tr>'
-        ).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Belum ada data guru.</td></tr>') +
-        '</tbody></table></div>';
+            '<td class="p-3 text-right whitespace-nowrap">' + actions + '</td>' +
+          '</tr>';
+        }).join('') : '<tr><td colspan="6" class="p-6 text-center text-slate-500">Belum ada data guru yang cocok.</td></tr>';
+      };
+
+      renderRows('');
+      document.getElementById('guruSearch').addEventListener('input', (e) => renderRows(e.target.value));
 
       document.getElementById('addGuruForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const btn = document.getElementById('addGuruBtn');
+        btn.disabled = true; btn.textContent = 'Menyimpan...';
         const fd = Object.fromEntries(new FormData(e.target).entries());
         const r = await api('addGuru', fd);
+        btn.disabled = false; btn.textContent = '+ Tambah Guru';
         showToast(r.message, !r.success);
-        if (r.success) renderGuru();
+        if (r.success) { renderGuru(); } else { showMsg(r.message || 'Gagal menambah guru.', true); }
       });
-      window.delGuru = async (id) => {
-        if (!confirm('Hapus data guru ' + id + '?')) return;
+
+      window.openEditGuru = (id) => {
+        const g = (window._guruRowsCache || []).find((x) => x.GuruID === id);
+        if (!g) return;
+        const eb = document.getElementById('editGuruBox');
+        eb.innerHTML =
+          '<p class="text-xs font-bold text-sky-900 mb-3">Edit Data Guru: <span class="mono">' + esc(g.GuruID) + '</span></p>' +
+          '<form id="editGuruForm" class="grid grid-cols-1 md:grid-cols-4 gap-2.5">' +
+            '<input name="guruId" type="hidden" value="' + esc(g.GuruID) + '" />' +
+            '<input name="nama" required value="' + esc(g.Nama) + '" placeholder="Nama Lengkap" class="px-3 py-2 text-xs bg-white border rounded-lg" />' +
+            '<input name="nip" value="' + esc(g.NIP || '') + '" placeholder="NIP / NUPTK" class="px-3 py-2 text-xs bg-white border rounded-lg" />' +
+            '<input name="mapel" value="' + esc(g.Mapel || '') + '" placeholder="Mata Pelajaran" class="px-3 py-2 text-xs bg-white border rounded-lg" />' +
+            '<input name="jabatan" value="' + esc(g.Jabatan || '') + '" placeholder="Jabatan" class="px-3 py-2 text-xs bg-white border rounded-lg" />' +
+            '<input name="email" type="email" value="' + esc(g.Email || '') + '" placeholder="Email" class="px-3 py-2 text-xs bg-white border rounded-lg" />' +
+            '<input name="noHp" value="' + esc(g.NoHP || '') + '" placeholder="No. HP" class="px-3 py-2 text-xs bg-white border rounded-lg" />' +
+            '<select name="status" class="px-3 py-2 text-xs bg-white border rounded-lg"><option value="AKTIF"' + (g.Status === 'AKTIF' ? ' selected' : '') + '>AKTIF</option><option value="NONAKTIF"' + (g.Status === 'NONAKTIF' ? ' selected' : '') + '>NONAKTIF</option></select>' +
+            '<div class="flex gap-2"><button id="saveEditGuruBtn" type="submit" class="flex-1 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg py-2">Simpan</button><button type="button" onclick="document.getElementById(\'editGuruBox\').classList.add(\'hidden\')" class="px-3 bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg">Batal</button></div>' +
+          '</form>';
+        eb.classList.remove('hidden');
+        document.getElementById('editGuruForm').addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const b = document.getElementById('saveEditGuruBtn');
+          b.disabled = true; b.textContent = 'Menyimpan...';
+          const r = await api('updateGuru', Object.fromEntries(new FormData(ev.target).entries()));
+          b.disabled = false; b.textContent = 'Simpan';
+          showToast(r.message, !r.success);
+          if (r.success) { renderGuru(); } else { showMsg(r.message || 'Gagal memperbarui guru.', true); }
+        });
+      };
+
+      window.askDelGuru = (id) => { confirmDeleteId = id; renderRows(document.getElementById('guruSearch').value); };
+      window.cancelDelGuru = () => { confirmDeleteId = ''; renderRows(document.getElementById('guruSearch').value); };
+      window.confirmDelGuru = async (id) => {
         const r = await api('deleteGuru', { guruId: id });
+        confirmDeleteId = '';
         showToast(r.message, !r.success);
-        renderGuru();
+        if (r.success) { renderGuru(); } else { showMsg(r.message || 'Gagal menghapus guru.', true); }
       };
     }
 
     async function renderIzinAdmin() {
       document.getElementById('pageTitle').textContent = 'Persetujuan Izin & Cuti';
       const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat pengajuan izin dari Google Spreadsheet...</p>';
       const res = await api('getIzin');
-      const rows = (res && res.data) || [];
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal memuat data izin</p><p class="mt-1">' + esc((res && res.message) || 'Koneksi gagal.') + '</p></div>';
+        return;
+      }
+      const rows = res.data || [];
       box.innerHTML = rows.length ? rows.map((i) =>
         '<div class="bg-white border border-slate-200 rounded-xl p-4 mb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
           '<div><p class="text-sm font-bold">' + esc(i.NamaGuru || i.GuruID) + ' · ' + esc(i.JenisIzin) + '</p>' +
@@ -781,8 +873,13 @@
     async function renderLaporan() {
       document.getElementById('pageTitle').textContent = 'Laporan & Export CSV';
       const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat laporan dari Google Spreadsheet...</p>';
       const res = await api('getLaporanAbsensi', {});
-      const rows = (res && res.data) || [];
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal memuat laporan absensi</p><p class="mt-1">' + esc((res && res.message) || 'Koneksi gagal.') + '</p></div>';
+        return;
+      }
+      const rows = res.data || [];
       box.innerHTML =
         '<div class="no-print flex gap-2 mb-4"><button id="csvBtn" class="px-3.5 py-2 text-xs font-semibold border border-slate-300 bg-white rounded-lg">Export CSV</button><button onclick="window.print()" class="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg">Cetak PDF</button></div>' +
         '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Tanggal</th><th class="p-3">Guru</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th><th class="p-3">Telat</th></tr></thead><tbody>' +
@@ -797,18 +894,26 @@
     async function renderPengaturan() {
       document.getElementById('pageTitle').textContent = 'Pengaturan Sekolah';
       const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat pengaturan dari Google Spreadsheet...</p>';
       const res = await api('getPengaturan');
-      const d = (res && res.data) || {};
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal memuat pengaturan</p><p class="mt-1">' + esc((res && res.message) || 'Koneksi gagal.') + '</p></div>';
+        return;
+      }
+      const d = res.data || {};
       box.innerHTML =
         '<form id="cfgForm" class="bg-white border border-slate-200 rounded-xl p-5 max-w-xl grid grid-cols-2 gap-3">' +
           ['JamMasuk', 'BatasTerlambat', 'JamPulang', 'ValidasiGPS', 'RadiusSekolah', 'SchoolLat', 'SchoolLng'].map((k) =>
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">' + esc(k) + '</label><input name="' + esc(k) + '" value="' + esc(d[k] || '') + '" class="w-full px-3 py-2 text-xs mono border rounded-lg" /></div>'
           ).join('') +
-          '<button type="submit" class="col-span-2 mt-2 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-lg">Simpan Pengaturan</button>' +
+          '<button id="saveCfgBtn" type="submit" class="col-span-2 mt-2 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-lg">Simpan Pengaturan</button>' +
         '</form>';
       document.getElementById('cfgForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const b = document.getElementById('saveCfgBtn');
+        b.disabled = true; b.textContent = 'Menyimpan...';
         const r = await api('updatePengaturan', Object.fromEntries(new FormData(e.target).entries()));
+        b.disabled = false; b.textContent = 'Simpan Pengaturan';
         showToast(r.message, !r.success);
       });
     }
@@ -953,8 +1058,13 @@
     async function renderRiwayatGuru() {
       document.getElementById('pageTitle').textContent = 'Riwayat Absensi Pribadi';
       const box = document.getElementById('contentArea');
+      box.innerHTML = '<p class="text-sm text-slate-500">Memuat riwayat dari Google Spreadsheet...</p>';
       const res = await api('getRiwayatAbsensi', {});
-      const rows = (res && res.data) || [];
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs"><p class="font-bold">Gagal memuat riwayat absensi</p><p class="mt-1">' + esc((res && res.message) || 'Koneksi gagal.') + '</p></div>';
+        return;
+      }
+      const rows = res.data || [];
       box.innerHTML = '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 border-b"><tr><th class="p-3">Tanggal</th><th class="p-3">Masuk</th><th class="p-3">Pulang</th><th class="p-3">Status</th><th class="p-3">Telat</th></tr></thead><tbody>' +
         (rows.length ? rows.map((r) => '<tr class="border-b border-slate-100"><td class="p-3 mono">' + esc(String(r.Tanggal).slice(0, 10)) + '</td><td class="p-3 mono">' + esc(r.JamMasuk || '-') + '</td><td class="p-3 mono">' + esc(r.JamPulang || '-') + '</td><td class="p-3">' + statusBadgeHtml(r.StatusMasuk) + '</td><td class="p-3 mono">' + esc(r.Keterlambatan || 0) + ' m</td></tr>').join('') : '<tr><td colspan="5" class="p-6 text-center text-slate-500">Belum ada riwayat.</td></tr>') +
         '</tbody></table></div>';
@@ -965,20 +1075,27 @@
       const box = document.getElementById('contentArea');
       const today = new Date().toISOString().slice(0, 10);
       const res = await api('getIzin');
+      const errBanner = (!res || !res.success)
+        ? '<div class="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">Gagal memuat riwayat izin: ' + esc((res && res.message) || 'Koneksi gagal.') + '</div>'
+        : '';
       const rows = (res && res.data) || [];
       box.innerHTML =
+        errBanner +
         '<form id="izinForm" class="bg-white border border-slate-200 rounded-xl p-5 max-w-lg mb-5 space-y-3">' +
           '<select name="jenisIzin" class="w-full px-3 py-2 text-xs border rounded-lg"><option>Sakit</option><option>Izin pribadi</option><option>Dinas luar</option><option>Cuti</option><option>Keperluan lainnya</option></select>' +
           '<div class="grid grid-cols-2 gap-2"><input name="tanggalMulai" type="date" value="' + today + '" required class="px-3 py-2 text-xs border rounded-lg" /><input name="tanggalSelesai" type="date" value="' + today + '" required class="px-3 py-2 text-xs border rounded-lg" /></div>' +
           '<textarea name="keterangan" required rows="2" placeholder="Alasan izin..." class="w-full px-3 py-2 text-xs border rounded-lg"></textarea>' +
-          '<button type="submit" class="w-full py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg">Kirim Pengajuan</button>' +
+          '<button id="izinSubmitBtn" type="submit" class="w-full py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg">Kirim Pengajuan</button>' +
         '</form>' +
         (rows.length ? rows.map((i) => '<div class="bg-white border border-slate-200 rounded-xl p-4 mb-2 text-xs"><p class="font-bold">' + esc(i.JenisIzin) + ' · ' + statusBadgeHtml(i.StatusPersetujuan) + '</p><p class="mono text-slate-500 mt-1">' + esc(String(i.TanggalMulai).slice(0, 10)) + ' s.d. ' + esc(String(i.TanggalSelesai).slice(0, 10)) + '</p><p class="mt-1">' + esc(i.Keterangan) + '</p></div>').join('') : '<p class="text-xs text-slate-500">Belum ada riwayat pengajuan izin.</p>');
       document.getElementById('izinForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const b = document.getElementById('izinSubmitBtn');
+        b.disabled = true; b.textContent = 'Mengirim...';
         const r = await api('submitIzin', Object.fromEntries(new FormData(e.target).entries()));
+        b.disabled = false; b.textContent = 'Kirim Pengajuan';
         showToast(r.message, !r.success);
-        renderIzinGuru();
+        if (r.success) renderIzinGuru();
       });
     }
   </script>

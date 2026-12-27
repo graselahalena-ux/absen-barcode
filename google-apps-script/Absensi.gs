@@ -148,6 +148,7 @@ function processAbsensi(payload, session) {
         absId, today, targetGuruId, namaGuru, nowTime, '', statusMasuk, 'BELUM_PULANG',
         lateMins, lokasiStr, '-', String(payload.deviceInfo || (isAdminKiosk ? 'Kiosk QR Sekolah' : 'Portal Guru')), new Date().toISOString(),
       ]);
+      SpreadsheetApp.flush();
       writeLog(session.userId, 'ABSENSI_MASUK', targetGuruId + ' ' + namaGuru + ' - ' + statusMasuk + ' (' + nowTime + ')');
       return {
         success: true,
@@ -181,6 +182,7 @@ function processAbsensi(payload, session) {
     sheet.getRange(rowIndex, 6).setValue(nowTime); // JamPulang
     sheet.getRange(rowIndex, 8).setValue('PULANG'); // StatusPulang
     sheet.getRange(rowIndex, 11).setValue(lokasiStr); // LokasiPulang
+    SpreadsheetApp.flush();
     writeLog(session.userId, 'ABSENSI_PULANG', targetGuruId + ' ' + namaGuru + ' pulang pukul ' + nowTime);
     return {
       success: true,

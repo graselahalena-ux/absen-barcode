@@ -33,19 +33,20 @@ function getPengaturan() {
 function updatePengaturan(payload, session) {
   const sheet = getSheet('PENGATURAN');
   const values = sheet.getDataRange().getValues();
-  Object.entries(payload).forEach(([key, val]) => {
+  Object.entries(payload || {}).forEach(([key, val]) => {
     let found = false;
     for (let i = 1; i < values.length; i++) {
-      if (values[i][1] === key) {
+      if (String(values[i][1] || '').trim() === String(key).trim()) {
         sheet.getRange(i + 1, 3).setValue(String(val));
         found = true;
         break;
       }
     }
-    if (!found) sheet.appendRow(['SET-' + Date.now().toString(36), key, String(val), 'Diperbarui dari aplikasi']);
+    if (!found) sheet.appendRow(['SET-' + Date.now().toString(36), String(key).trim(), String(val), 'Diperbarui dari aplikasi']);
   });
+  SpreadsheetApp.flush();
   writeLog(session.userId, 'UPDATE_PENGATURAN', 'Konfigurasi sistem diperbarui.');
-  return { success: true, message: 'Pengaturan disimpan.' };
+  return { success: true, message: 'Pengaturan disimpan ke Google Spreadsheet.' };
 }
 
 function calcLateMinutes(actualHHMMSS, limitHHMM) {
