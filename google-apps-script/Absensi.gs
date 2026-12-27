@@ -55,22 +55,16 @@ function processAbsensi(payload, session) {
       targetGuruId = guruCheck.guruId;
       targetGuru = guruCheck.guru;
     } else {
-      // Guru melakukan absensi menggunakan QR Code permanen miliknya (atau token dinamis)
+      // Guru melakukan absensi menggunakan QR Code permanen miliknya (tanpa token berputar/kedaluwarsa)
       const guruCheck = validateGuruQr(rawQr);
-      if (guruCheck.valid) {
-        if (String(guruCheck.guruId).toUpperCase() !== String(session.guruId).toUpperCase()) {
-          return { success: false, message: 'QR Code ini milik guru lain. Gunakan QR Code pribadi Anda.' };
-        }
-        targetGuruId = guruCheck.guruId;
-        targetGuru = guruCheck.guru;
-      } else {
-        const qrCheck = validateQRToken(rawQr);
-        if (!qrCheck.valid) {
-          return { success: false, message: 'QR Code tidak valid. Scan QR Code pribadi Anda (' + session.guruId + ').' };
-        }
-        targetGuruId = session.guruId;
-        targetGuru = sheetToObjects('GURU').find((g) => String(g.GuruID) === String(session.guruId)) || null;
+      if (!guruCheck.valid) {
+        return { success: false, message: 'QR Code tidak valid. Scan QR Code pribadi Anda (' + session.guruId + ').' };
       }
+      if (String(guruCheck.guruId).toUpperCase() !== String(session.guruId).toUpperCase()) {
+        return { success: false, message: 'QR Code ini milik guru lain. Gunakan QR Code pribadi Anda.' };
+      }
+      targetGuruId = guruCheck.guruId;
+      targetGuru = guruCheck.guru;
     }
 
     const settings = getPengaturanMap();

@@ -160,7 +160,7 @@ export function GuruScanView({ db, session, clockStr, onScanSubmit }: Props) {
   const distNow = coords
     ? haversineMeters(coords.lat, coords.lng, db.pengaturan.schoolLat, db.pengaturan.schoolLng)
     : null;
-  const activeLocalToken = [...db.qrTokens].reverse().find((t) => t.status === 'AKTIF' && t.tokenPlain);
+  const myQrId = session.guruId.trim().toUpperCase();
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
@@ -287,9 +287,9 @@ export function GuruScanView({ db, session, clockStr, onScanSubmit }: Props) {
               <div className="w-12 h-12 rounded-full bg-slate-900 text-sky-400 flex items-center justify-center mb-3">
                 <Camera className="w-6 h-6" />
               </div>
-              <p className="text-sm font-semibold text-slate-900">Arahkan kamera ke QR Code Lokasi Sekolah</p>
+              <p className="text-sm font-semibold text-slate-900">Arahkan kamera ke QR Code Permanen Anda</p>
               <p className="text-xs text-slate-500 mt-1 max-w-sm">
-                Gunakan layar kiosk QR yang ditampilkan di ruang guru atau lobi sekolah. Token berubah setiap {db.pengaturan.masaBerlakuQR} detik.
+                Gunakan kartu QR Code pribadi (<span className="font-mono font-semibold">{myQrId}</span>) untuk absensi datang & pulang. QR Code bersifat permanen dan tidak pernah kedaluwarsa.
               </p>
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                 <button
@@ -364,21 +364,19 @@ export function GuruScanView({ db, session, clockStr, onScanSubmit }: Props) {
           </div>
         )}
 
-        {/* Manual Token Input Fallback */}
+        {/* Manual QR ID Input Fallback */}
         <div className="pt-4 border-t border-slate-100 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <label htmlFor="manual-qr-token" className="text-xs font-semibold text-slate-700">
-              Input Token QR Manual (jika kamera terhalang iframe/desktop)
+              Input Kode QR / ID Guru Manual (atau Barcode Scanner USB)
             </label>
-            {db.pengaturan.apiMode === 'LOCAL' && activeLocalToken?.tokenPlain && (
-              <button
-                type="button"
-                onClick={() => setManualToken(activeLocalToken.tokenPlain || '')}
-                className="text-[11px] font-semibold text-sky-700 hover:text-sky-900 cursor-pointer whitespace-nowrap"
-              >
-                Isi Token Aktif
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setManualToken(myQrId)}
+              className="text-[11px] font-semibold text-sky-700 hover:text-sky-900 cursor-pointer whitespace-nowrap"
+            >
+              Isi ID Saya ({myQrId})
+            </button>
           </div>
           <div className="flex gap-2">
             <input
@@ -386,8 +384,8 @@ export function GuruScanView({ db, session, clockStr, onScanSubmit }: Props) {
               type="text"
               value={manualToken}
               onChange={(e) => setManualToken(e.target.value)}
-              placeholder="SCHQR-XXXX-XXXX"
-              className="flex-1 px-3.5 py-2 text-sm font-mono border border-slate-300 rounded-lg bg-white"
+              placeholder={myQrId}
+              className="flex-1 px-3.5 py-2 text-sm font-mono uppercase border border-slate-300 rounded-lg bg-white"
             />
             <button
               type="button"

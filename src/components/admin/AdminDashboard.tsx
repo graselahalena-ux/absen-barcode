@@ -110,7 +110,7 @@ export function AdminDashboard({ db, clockStr, onNavigate }: Props) {
             className="inline-flex items-center gap-2 px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <QrCode className="w-4 h-4" />
-            Tampilkan QR Lokasi
+            Lihat QR Code Guru
           </button>
         </div>
       </div>

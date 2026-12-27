@@ -136,9 +136,10 @@ export function GuruProfilView({ db, session, onChangePassword }: Props) {
               <p className="text-base font-bold text-slate-900 mt-3">{guru.nama}</p>
               <p className="text-xs text-slate-500">{guru.mapel} · {guru.jabatan}</p>
               <div className="mt-5 p-3 border border-slate-200 rounded-xl bg-white">
-                <QRCodeCanvas value={`GURU:${guru.guruId}:${guru.nip}`} size={184} onDataUrlReady={setQrUrl} />
+                <QRCodeCanvas value={guru.guruId.trim().toUpperCase()} size={184} onDataUrlReady={setQrUrl} />
               </div>
-              <p className="font-mono text-xs font-semibold text-slate-800 mt-2.5">{guru.guruId}</p>
+              <p className="font-mono text-xs font-semibold text-slate-800 mt-2.5">{guru.guruId.trim().toUpperCase()}</p>
+              <p className="text-[11px] text-emerald-700 font-medium mt-0.5">Permanen · Tidak Kedaluwarsa</p>
               <div className="no-print mt-5 grid grid-cols-2 gap-2.5 w-full">
                 <button
                   type="button"

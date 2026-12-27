@@ -200,20 +200,12 @@ export function PengaturanView({
         </div>
 
         <div className="pt-5 border-t border-slate-100 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900">Keamanan QR Code & Validasi Lokasi GPS</h2>
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Validasi Lokasi GPS & Perangkat</h2>
+            <p className="text-xs text-slate-500 mt-0.5">QR Code guru bersifat permanen (tanpa token berputar dan tanpa kedaluwarsa).</p>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Masa Berlaku Token QR (detik)</label>
-              <input
-                type="number"
-                min={15}
-                max={600}
-                value={form.masaBerlakuQR}
-                onChange={(e) => setForm({ ...form, masaBerlakuQR: Number(e.target.value) || 60 })}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700 mb-1">Radius Maksimal GPS (meter)</label>
               <input
                 type="number"

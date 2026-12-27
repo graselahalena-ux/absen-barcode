@@ -697,7 +697,7 @@ export async function processQrAttendance(
     };
   }
 
-  // 2. Validate QR Token (either raw dynamic SCHQR token or matching active hash)
+  // 2. Validate Permanent Teacher QR Code (tanpa token berputar / tanpa kedaluwarsa)
   const cleanCode = scannedCode.trim();
   if (!cleanCode) {
     return {
@@ -706,30 +706,52 @@ export async function processQrAttendance(
     };
   }
 
-  const codeHash = await sha256Hex(cleanCode);
-  const tokenMatch = db.qrTokens.find(
-    (t) => (t.tokenHash === codeHash || t.tokenPlain === cleanCode) && t.status === 'AKTIF'
-  );
+  let normalizedGuruId = cleanCode.toUpperCase();
+  if (normalizedGuruId.startsWith('QR-GURU:')) {
+    normalizedGuruId = normalizedGuruId.slice(8).trim();
+  } else if (normalizedGuruId.startsWith('GURU:')) {
+    const partsQr = normalizedGuruId.split(':');
+    normalizedGuruId = (partsQr[1] || '').trim();
+  }
 
-  if (!tokenMatch) {
-    const updatedDb = appendLog(db, session.userId, session.nama, 'QR Tidak Valid', `Percobaan scan token tidak terdaftar (${cleanCode.slice(0, 16)}).`, device.name);
+  const targetGuru = db.guru.find((g) => g.guruId.trim().toUpperCase() === normalizedGuruId);
+  if (!targetGuru) {
+    const updatedDb = appendLog(
+      db,
+      session.userId,
+      session.nama,
+      'QR Tidak Valid',
+      `Percobaan scan QR tidak terdaftar (${cleanCode.slice(0, 24)}).`,
+      device.name
+    );
     saveDatabaseSync(updatedDb);
     return {
       result: {
         ok: false,
-        message: 'QR Code tidak dikenali atau sudah tidak berlaku.',
-        detail: 'Pastikan Anda memindai QR Lokasi dinamis yang sedang tampil di layar sekolah.',
+        message: `QR Code "${cleanCode}" tidak terdaftar sebagai ID Guru.`,
+        detail: `Gunakan QR Code permanen pribadi Anda (${session.guruId}).`,
       },
       updatedDb,
     };
   }
 
-  if (new Date(tokenMatch.expiresAt).getTime() < Date.now()) {
+  if (targetGuru.status !== 'AKTIF') {
     return {
       result: {
         ok: false,
-        message: 'Token QR Code sudah kedaluwarsa.',
-        detail: `Masa berlaku token ${cfg.masaBerlakuQR} detik telah berakhir. Pindai ulang QR terbaru.`,
+        message: `Akun guru ${targetGuru.nama} sedang nonaktif.`,
+        detail: 'Hubungi administrator sekolah untuk mengaktifkan kembali status kepegawaian.',
+      },
+      updatedDb: db,
+    };
+  }
+
+  if (session.role === 'GURU' && targetGuru.guruId.trim().toUpperCase() !== session.guruId.trim().toUpperCase()) {
+    return {
+      result: {
+        ok: false,
+        message: 'QR Code ini milik guru lain.',
+        detail: `Gunakan QR Code pribadi Anda (${session.guruId}) untuk mencatat kehadiran.`,
       },
       updatedDb: db,
     };

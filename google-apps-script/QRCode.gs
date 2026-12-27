@@ -22,21 +22,10 @@ function generateDynamicQRToken(session) {
 }
 
 function validateQRToken(scannedToken) {
-  const hash = sha256(String(scannedToken || '').trim());
-  const sheet = getSheet('QR_TOKEN');
-  const values = sheet.getDataRange().getValues();
-  const nowMs = Date.now();
-
-  for (let i = values.length - 1; i >= 1; i--) {
-    const [, tokenHash, , expiresAt, status] = values[i];
-    if (tokenHash === hash && status === 'AKTIF') {
-      if (new Date(expiresAt).getTime() >= nowMs) {
-        return { valid: true };
-      }
-      return { valid: false, message: 'Token QR Code sudah kedaluwarsa.' };
-    }
-  }
-  return { valid: false, message: 'Token QR Code tidak terdaftar atau tidak valid.' };
+  // Token dinamis dinonaktifkan: sistem hanya menggunakan QR Code permanen per guru
+  const guruCheck = validateGuruQr(scannedToken);
+  if (guruCheck.valid) return { valid: true, guruId: guruCheck.guruId };
+  return { valid: false, message: 'Gunakan QR Code permanen ID Guru Anda (tidak ada token yang kedaluwarsa).' };
 }
 
 /**
@@ -65,9 +54,13 @@ function getGuruQrCards() {
 function validateGuruQr(scannedCode) {
   let clean = String(scannedCode || '').trim();
   if (!clean) return { valid: false, message: 'Kode QR kosong.' };
-  // Dukung format "GR-001" maupun "QR-GURU:GR-001"
-  if (clean.toUpperCase().indexOf('QR-GURU:') === 0) {
+  // Dukung format "GR-001", "QR-GURU:GR-001", maupun "GURU:GR-001:NIP"
+  const upper = clean.toUpperCase();
+  if (upper.indexOf('QR-GURU:') === 0) {
     clean = clean.slice(8).trim();
+  } else if (upper.indexOf('GURU:') === 0) {
+    const parts = clean.split(':');
+    clean = (parts[1] || '').trim();
   }
   const normalized = clean.toUpperCase();
   const guru = sheetToObjects('GURU').find(

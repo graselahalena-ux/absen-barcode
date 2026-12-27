@@ -37,7 +37,6 @@ import {
   appendLog,
   authenticateUser,
   buildSeedDatabase,
-  createQRTokenRecord,
   izinTypeToStatusMasuk,
   loadDatabaseSync,
   loadSession,
@@ -69,7 +68,7 @@ import { GuruProfilView } from './components/guru/GuruProfilView';
 
 const ADMIN_NAV: Array<{ id: AdminRoute; label: string; icon: typeof LayoutDashboard }> = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'qr-lokasi', label: 'QR Lokasi Sekolah', icon: QrCode },
+  { id: 'qr-lokasi', label: 'QR Code Guru', icon: QrCode },
   { id: 'guru', label: 'Data Guru', icon: Users },
   { id: 'absensi', label: 'Monitoring Absensi', icon: ClipboardCheck },
   { id: 'izin', label: 'Izin & Cuti', icon: CalendarOff },
@@ -209,21 +208,6 @@ export default function App() {
     setSession(null);
     setMobileMenuOpen(false);
     pushToast('info', 'Anda telah keluar', 'Sesi login telah ditutup dengan aman.');
-  };
-
-  const handleRotateQR = async () => {
-    if (!db) throw new Error('Database belum siap');
-    const nextToken = await createQRTokenRecord(db.pengaturan.masaBerlakuQR);
-    const updatedTokens = [
-      ...db.qrTokens.map((t) => (t.status === 'AKTIF' ? { ...t, status: 'KEDALUWARSA' as const } : t)),
-      nextToken,
-    ];
-    let nextDb: DatabaseState = { ...db, qrTokens: updatedTokens };
-    if (session) {
-      nextDb = appendLog(nextDb, session.userId, session.nama, 'Generate QR Lokasi', `Token ${nextToken.tokenId} aktif.`);
-    }
-    commitDb(nextDb, { skipSheetSync: true });
-    return nextToken;
   };
 
   const handleSaveGuru = async (guru: GuruRecord, isNew: boolean, customPassword?: string) => {
@@ -700,7 +684,7 @@ export default function App() {
             <>
               {adminRoute === 'dashboard' && <AdminDashboard db={db} clockStr={clockStr} onNavigate={setAdminRoute} />}
               {adminRoute === 'qr-lokasi' && (
-                <QRLocationKiosk db={db} clockStr={clockStr} onRotateToken={handleRotateQR} onToast={pushToast} />
+                <QRLocationKiosk db={db} onToast={pushToast} />
               )}
               {adminRoute === 'guru' && (
                 <GuruManagement db={db} onSaveGuru={handleSaveGuru} onDeleteGuru={handleDeleteGuru} />
